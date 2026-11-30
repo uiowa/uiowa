@@ -20,6 +20,21 @@
       path = path.slice(0, -1);
     }
 
+    // This runs for every change inside the app, and most changes leave the
+    // visitor on the same page. Only the first run for a page does the work.
+    if (path === this.seoPath) {
+      return;
+    }
+    this.seoPath = path;
+
+    // A failed request clears the mark, so a later change on the same page
+    // tries again.
+    const retryLater = () => {
+      if (this.seoPath === path) {
+        this.seoPath = null;
+      }
+    };
+
     // Grab the canonical link element.
     let link = document.head.querySelector('link[rel="canonical"]');
 
@@ -69,7 +84,10 @@
           // And set the canonical URL in the head.
           link.setAttribute('href', canonical);
         })
-        .catch(error => console.log(`Error retrieving person metadata:`, error));
+        .catch(error => {
+          console.log(`Error retrieving person metadata:`, error);
+          retryLater();
+        });
 
       // Retrieve the person schema and set the element.
       fetch(`${endpoint}/people/${person}/structured?${params}`)
@@ -83,7 +101,10 @@
           }
 
         })
-        .catch(error => console.log(`Error retrieving person schema:`, error));
+        .catch(error => {
+          console.log(`Error retrieving person schema:`, error);
+          retryLater();
+        });
     }
 
     // Else if this is not an individual profile page...
