@@ -8,6 +8,7 @@ use Drupal\Core\Config\ImmutableConfig;
 use Drupal\Tests\UnitTestCase;
 use Drupal\uiowa_profiles\Client;
 use GuzzleHttp\Client as HttpClient;
+use GuzzleHttp\Psr7\Response;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -117,6 +118,42 @@ class ClientTest extends UnitTestCase {
     $client = $this->client('feature-test', NULL, $logger);
 
     $this->assertSame('', $client->endpoint);
+  }
+
+  /**
+   * Tests that a request carries timeouts unless the caller sets its own.
+   *
+   * @dataProvider timeoutProvider
+   */
+  public function testRequestTimeouts(array $options, int $connect, int $timeout): void {
+    $this->setAcquiaEnvironment('prod');
+    $config = $this->createStub(ImmutableConfig::class);
+    $factory = $this->createStub(ConfigFactoryInterface::class);
+    $factory->method('get')->willReturn($config);
+
+    $http = $this->createMock(HttpClient::class);
+    $http->expects($this->once())
+      ->method('request')
+      ->with('GET', $this->stringStartsWith('https://api.profiles.uiowa.edu/api/people/sitemap?'), $this->callback(
+        fn (array $sent) => $sent['connect_timeout'] === $connect && $sent['timeout'] === $timeout && $sent['headers'] === ['Accept' => 'application/xml']
+      ))
+      ->willReturn(new Response(200, [], '<urlset/>'));
+
+    $client = new Client($factory, $this->createStub(LoggerInterface::class), $http);
+
+    $this->assertSame('<urlset/>', $client->request('GET', '/people/sitemap', ['api-key' => 'k'], $options));
+  }
+
+  /**
+   * Data provider for testRequestTimeouts().
+   */
+  public static function timeoutProvider(): array {
+    $headers = ['headers' => ['Accept' => 'application/xml']];
+
+    return [
+      'defaults' => [$headers, Client::CONNECT_TIMEOUT, Client::TIMEOUT],
+      'caller sets its own' => [$headers + ['connect_timeout' => 1, 'timeout' => 60], 1, 60],
+    ];
   }
 
   /**
