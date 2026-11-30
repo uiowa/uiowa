@@ -7,6 +7,7 @@ use SiteNow\Command\SiteUpdateCommand;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\Process;
 
 /**
@@ -36,6 +37,7 @@ class SiteUpdateTest extends UnitTestCase {
   protected function tearDown(): void {
     foreach ($this->cleanup as $root) {
       @unlink("{$root}/docroot/sites/sites.php");
+      @rmdir("{$root}/docroot/sites/site.uiowa.edu");
       @rmdir("{$root}/docroot/sites");
       @rmdir("{$root}/docroot");
       @rmdir($root);
@@ -128,14 +130,18 @@ class SiteUpdateTest extends UnitTestCase {
    *   Success flags for successive `drush deploy` calls.
    * @param array $maint
    *   Successive maintenance-mode readings: TRUE, FALSE, or NULL (unreadable).
+   * @param array $installed
+   *   Successive install checks: TRUE, FALSE, or NULL (query failed).
+   * @param string $repoRoot
+   *   Repo root, for tests that run the whole command.
    */
-  private function scriptedCommand(array $deploys, array $maint): SiteUpdateCommand {
-    return new class($deploys, $maint) extends SiteUpdateCommand {
+  private function scriptedCommand(array $deploys, array $maint, array $installed = [], string $repoRoot = ''): SiteUpdateCommand {
+    return new class($deploys, $maint, $installed, $repoRoot) extends SiteUpdateCommand {
 
       public array $calls = [];
 
-      public function __construct(private array $deploys, private array $maint) {
-        parent::__construct();
+      public function __construct(private array $deploys, private array $maint, private array $installed, string $repoRoot) {
+        parent::__construct($repoRoot);
       }
 
       public function pubRunDeploy(string $site): bool {
@@ -149,6 +155,11 @@ class SiteUpdateTest extends UnitTestCase {
         $output = '';
         if ($args[0] === 'deploy') {
           $success = array_shift($this->deploys);
+        }
+        elseif ($args[0] === 'sql:query') {
+          $value = array_shift($this->installed);
+          $success = $value !== NULL;
+          $output = $value ? "config\n" : '';
         }
         elseif ($args[0] === 'maint:get') {
           $value = array_shift($this->maint);
@@ -192,7 +203,7 @@ class SiteUpdateTest extends UnitTestCase {
    * A failure that leaves maintenance mode on clears it, then retries.
    */
   public function testFailureLeavingMaintenanceModeOnIsRestoredBeforeRetry() {
-    $command = $this->scriptedCommand([FALSE, TRUE], [FALSE, TRUE]);
+    $command = $this->scriptedCommand([FALSE, TRUE], [FALSE, TRUE, FALSE]);
 
     $this->assertTrue($command->pubRunDeploy('site.uiowa.edu'));
     $this->assertSame([
@@ -201,6 +212,28 @@ class SiteUpdateTest extends UnitTestCase {
       'maint:get',
       'maint:set 0',
       'deploy --yes -vvv',
+      'maint:get',
+    ], $command->calls);
+  }
+
+  /**
+   * A successful retry that ends in maintenance mode is taken out of it.
+   *
+   * Since drush deploy restores the maintenance mode it found, if clearing it
+   * after the failed attempt didn't take, the retry leaves it back on.
+   */
+  public function testSuccessfulRetryClearsMaintenanceModeLeftOn() {
+    $command = $this->scriptedCommand([FALSE, TRUE], [FALSE, TRUE, TRUE]);
+
+    $this->assertTrue($command->pubRunDeploy('site.uiowa.edu'));
+    $this->assertSame([
+      'maint:get',
+      'deploy --yes',
+      'maint:get',
+      'maint:set 0',
+      'deploy --yes -vvv',
+      'maint:get',
+      'maint:set 0',
     ], $command->calls);
   }
 
@@ -218,13 +251,14 @@ class SiteUpdateTest extends UnitTestCase {
    * An unreadable starting state skips that attempt and retries.
    */
   public function testUnreadableMaintenanceModeRetries() {
-    $command = $this->scriptedCommand([TRUE], [NULL, FALSE]);
+    $command = $this->scriptedCommand([TRUE], [NULL, FALSE, FALSE]);
 
     $this->assertTrue($command->pubRunDeploy('site.uiowa.edu'));
     $this->assertSame([
       'maint:get',
       'maint:get',
       'deploy --yes -vvv',
+      'maint:get',
     ], $command->calls);
   }
 
@@ -247,6 +281,50 @@ class SiteUpdateTest extends UnitTestCase {
     $this->assertFalse($command->pubRunDeploy('site.uiowa.edu'));
     $sets = array_filter($command->calls, fn($call) => $call === 'maint:set 0');
     $this->assertCount(2, $sets);
+  }
+
+  /**
+   * Run the whole command against a fixture site directory.
+   *
+   * @return array{int, SiteUpdateCommand}
+   *   The exit code and the command, for inspecting its drush calls.
+   */
+  private function runCommand(array $installed): array {
+    $repo = $this->fixtureRepo(NULL);
+    mkdir("{$repo}/docroot/sites/site.uiowa.edu");
+    $command = $this->scriptedCommand([], [], $installed, $repo);
+    $exit = (new CommandTester($command))->execute(['site' => 'site.uiowa.edu']);
+    return [$exit, $command];
+  }
+
+  /**
+   * A site whose config table is absent is skipped.
+   */
+  public function testUninstalledSiteIsSkipped() {
+    [$exit, $command] = $this->runCommand([FALSE]);
+
+    $this->assertSame(SiteUpdateCommand::SKIPPED, $exit);
+    $this->assertCount(1, $command->calls);
+  }
+
+  /**
+   * An install check that fails once is retried before going on.
+   */
+  public function testFailedInstallCheckIsRetried() {
+    [$exit, $command] = $this->runCommand([NULL, FALSE]);
+
+    $this->assertSame(SiteUpdateCommand::SKIPPED, $exit);
+    $this->assertCount(2, $command->calls);
+  }
+
+  /**
+   * An install check that keeps failing fails the site instead of skipping.
+   */
+  public function testPersistentlyFailedInstallCheckFails() {
+    [$exit, $command] = $this->runCommand([NULL, NULL]);
+
+    $this->assertSame(SiteUpdateCommand::FAILURE, $exit);
+    $this->assertNotContains('deploy --yes', $command->calls);
   }
 
 }
