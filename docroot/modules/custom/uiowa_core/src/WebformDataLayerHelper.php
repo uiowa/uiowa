@@ -103,8 +103,10 @@ class WebformDataLayerHelper {
    *   The queued dataLayer events.
    */
   public static function pop(Request $request): array {
-    // Avoid starting a session for visitors who don't have one.
-    if (!$request->hasPreviousSession()) {
+    // Check the session even without a session cookie, since the submission
+    // may have started it during this request. Drupal won't persist an empty
+    // session, so this doesn't create one for other anonymous visitors.
+    if (!$request->hasSession()) {
       return [];
     }
 
