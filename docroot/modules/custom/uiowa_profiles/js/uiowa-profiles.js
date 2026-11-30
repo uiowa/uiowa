@@ -60,8 +60,16 @@
       const stillOnPerson = () => window.location.pathname.replace(/\/$/, '') === path;
 
       // Retrieve the person metadata.
+      // An error response has a body too. It must not be read as a person.
+      const answered = response => {
+        if (!response.ok) {
+          throw new Error(`Profiles answered ${response.status}`);
+        }
+        return response;
+      };
+
       fetch(`${endpoint}/people/${person}/metadata?${params}`)
-        .then(response => response.json())
+        .then(response => answered(response).json())
         .then(data => {
           if (!stillOnPerson()) {
             return;
@@ -86,12 +94,18 @@
         })
         .catch(error => {
           console.log(`Error retrieving person metadata:`, error);
+
+          // Without an answer, the page's own URL is the best canonical link.
+          // Otherwise the directory's would stay in place.
+          if (stillOnPerson()) {
+            link.setAttribute('href', url.origin + url.pathname);
+          }
           retryLater();
         });
 
       // Retrieve the person schema and set the element.
       fetch(`${endpoint}/people/${person}/structured?${params}`)
-        .then(response => response.text())
+        .then(response => answered(response).text())
         .then(data => {
           if (stillOnPerson() && !document.head.querySelector('script[type="application/ld+json"]')) {
             let schema = document.createElement('script');
