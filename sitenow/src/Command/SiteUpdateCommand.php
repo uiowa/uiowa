@@ -103,8 +103,13 @@ class SiteUpdateCommand extends Command {
       }
     }
 
-    // Skip sites where Drupal is not installed.
-    if (!$this->isInstalled($site)) {
+    // Skip sites where Drupal is not installed, with one retry.
+    $installed = $this->isInstalled($site) ?? $this->isInstalled($site);
+    if ($installed === NULL) {
+      $io->error($this->timestamped("Could not check whether Drupal is installed on {$site}; not updated."));
+      return Command::FAILURE;
+    }
+    if (!$installed) {
       $io->writeln("Skipping {$site}: Drupal is not installed.");
       return self::SKIPPED;
     }
@@ -171,15 +176,15 @@ class SiteUpdateCommand extends Command {
 
     // Before retrying, report why and undo what the failure left behind.
     if ($maint_before === NULL) {
-      $io->warning("Could not read {$site} maintenance mode; retrying once with -vvv.");
+      $io->warning($this->timestamped("Could not read {$site} maintenance mode; retrying once with -vvv."));
       $maint_before = $this->maintenanceMode($site);
       if ($maint_before === NULL) {
-        $io->warning("Still could not read {$site} maintenance mode; drush deploy never ran.");
+        $io->warning($this->timestamped("Still could not read {$site} maintenance mode; drush deploy never ran."));
         return FALSE;
       }
     }
     else {
-      $io->warning("drush deploy failed on {$site}; retrying once with -vvv.");
+      $io->warning($this->timestamped("drush deploy failed on {$site}; retrying once with -vvv."));
       $this->restoreMaintenanceMode($io, $site, $maint_before);
     }
 
@@ -240,10 +245,10 @@ class SiteUpdateCommand extends Command {
     // Turn back off and log a message.
     $set = $this->drush(['maint:set', '0'], uri: $site);
     if ($set->isSuccessful()) {
-      $io->writeln("Took {$site} out of the maintenance mode left on by the failed update.");
+      $io->writeln($this->timestamped("Took {$site} out of the maintenance mode left on by the failed update."));
     }
     else {
-      $io->warning("Could not take {$site} out of maintenance mode after the failed update. Needs developer attention.");
+      $io->warning($this->timestamped("Could not take {$site} out of maintenance mode after the failed update. Needs developer attention."));
     }
   }
 
@@ -267,10 +272,23 @@ class SiteUpdateCommand extends Command {
 
   /**
    * Whether Drupal is installed for a site (the config table exists).
+   *
+   * @return bool|null
+   *   Whether the config table exists, or NULL if the query could not run.
    */
-  private function isInstalled(string $site): bool {
+  private function isInstalled(string $site): ?bool {
     $result = $this->drush(['sql:query', "SHOW TABLES LIKE 'config'"], uri: $site);
-    return $result->isSuccessful() && trim($result->getOutput()) === 'config';
+    if (!$result->isSuccessful()) {
+      return NULL;
+    }
+    return trim($result->getOutput()) === 'config';
+  }
+
+  /**
+   * Prefix a log message with the current time.
+   */
+  private function timestamped(string $message): string {
+    return '[' . date('Y-m-d H:i:s') . "] {$message}";
   }
 
 }
