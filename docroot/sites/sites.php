@@ -1786,12 +1786,6 @@ $sites['fohr.dev.drupal.uiowa.edu'] = 'hr.fo.uiowa.edu';
 $sites['fohr.stage.drupal.uiowa.edu'] = 'hr.fo.uiowa.edu';
 $sites['fohr.prod.drupal.uiowa.edu'] = 'hr.fo.uiowa.edu';
 
-// Directory aliases for facultyhonors.clas.uiowa.edu.
-$sites['clasfacultyhonors.uiowa.ddev.site'] = 'facultyhonors.clas.uiowa.edu';
-$sites['clasfacultyhonors.dev.drupal.uiowa.edu'] = 'facultyhonors.clas.uiowa.edu';
-$sites['clasfacultyhonors.stage.drupal.uiowa.edu'] = 'facultyhonors.clas.uiowa.edu';
-$sites['clasfacultyhonors.prod.drupal.uiowa.edu'] = 'facultyhonors.clas.uiowa.edu';
-
 // Directory aliases for iddrc.uiowa.edu.
 $sites['iddrc.uiowa.ddev.site'] = 'iddrc.uiowa.edu';
 $sites['iddrc.dev.drupal.uiowa.edu'] = 'iddrc.uiowa.edu';
