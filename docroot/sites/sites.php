@@ -706,12 +706,6 @@ $sites['orgcrisp.dev.drupal.uiowa.edu'] = 'crisp.org.uiowa.edu';
 $sites['orgcrisp.stage.drupal.uiowa.edu'] = 'crisp.org.uiowa.edu';
 $sites['orgcrisp.prod.drupal.uiowa.edu'] = 'crisp.org.uiowa.edu';
 
-// Directory aliases for cbig.iibi.uiowa.edu.
-$sites['iibicbig.uiowa.ddev.site'] = 'cbig.iibi.uiowa.edu';
-$sites['iibicbig.dev.drupal.uiowa.edu'] = 'cbig.iibi.uiowa.edu';
-$sites['iibicbig.stage.drupal.uiowa.edu'] = 'cbig.iibi.uiowa.edu';
-$sites['iibicbig.prod.drupal.uiowa.edu'] = 'cbig.iibi.uiowa.edu';
-
 // Directory aliases for nightatthesciencelabs.conference.uiowa.edu.
 $sites['conferencenightatthesciencelabs.uiowa.ddev.site'] = 'nightatthesciencelabs.conference.uiowa.edu';
 $sites['conferencenightatthesciencelabs.dev.drupal.uiowa.edu'] = 'nightatthesciencelabs.conference.uiowa.edu';
