@@ -5080,12 +5080,6 @@ $sites['labgurung.dev.drupal.uiowa.edu'] = 'gurung.lab.uiowa.edu';
 $sites['labgurung.stage.drupal.uiowa.edu'] = 'gurung.lab.uiowa.edu';
 $sites['labgurung.prod.drupal.uiowa.edu'] = 'gurung.lab.uiowa.edu';
 
-// Directory aliases for maretzky.lab.uiowa.edu.
-$sites['labmaretzky.uiowa.ddev.site'] = 'maretzky.lab.uiowa.edu';
-$sites['labmaretzky.dev.drupal.uiowa.edu'] = 'maretzky.lab.uiowa.edu';
-$sites['labmaretzky.stage.drupal.uiowa.edu'] = 'maretzky.lab.uiowa.edu';
-$sites['labmaretzky.prod.drupal.uiowa.edu'] = 'maretzky.lab.uiowa.edu';
-
 // Directory aliases for meier.lab.uiowa.edu.
 $sites['labmeier.uiowa.ddev.site'] = 'meier.lab.uiowa.edu';
 $sites['labmeier.dev.drupal.uiowa.edu'] = 'meier.lab.uiowa.edu';
