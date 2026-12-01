@@ -8115,3 +8115,9 @@ $sites['tippietip.uiowa.ddev.site'] = 'tip.tippie.uiowa.edu';
 $sites['tippietip.dev.drupal.uiowa.edu'] = 'tip.tippie.uiowa.edu';
 $sites['tippietip.stage.drupal.uiowa.edu'] = 'tip.tippie.uiowa.edu';
 $sites['tippietip.prod.drupal.uiowa.edu'] = 'tip.tippie.uiowa.edu';
+
+// Directory aliases for dbricker.org.uiowa.edu.
+$sites['orgdbricker.uiowa.ddev.site'] = 'dbricker.org.uiowa.edu';
+$sites['orgdbricker.dev.drupal.uiowa.edu'] = 'dbricker.org.uiowa.edu';
+$sites['orgdbricker.stage.drupal.uiowa.edu'] = 'dbricker.org.uiowa.edu';
+$sites['orgdbricker.prod.drupal.uiowa.edu'] = 'dbricker.org.uiowa.edu';
