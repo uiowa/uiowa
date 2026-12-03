@@ -706,12 +706,6 @@ $sites['orgcrisp.dev.drupal.uiowa.edu'] = 'crisp.org.uiowa.edu';
 $sites['orgcrisp.stage.drupal.uiowa.edu'] = 'crisp.org.uiowa.edu';
 $sites['orgcrisp.prod.drupal.uiowa.edu'] = 'crisp.org.uiowa.edu';
 
-// Directory aliases for cbig.iibi.uiowa.edu.
-$sites['iibicbig.uiowa.ddev.site'] = 'cbig.iibi.uiowa.edu';
-$sites['iibicbig.dev.drupal.uiowa.edu'] = 'cbig.iibi.uiowa.edu';
-$sites['iibicbig.stage.drupal.uiowa.edu'] = 'cbig.iibi.uiowa.edu';
-$sites['iibicbig.prod.drupal.uiowa.edu'] = 'cbig.iibi.uiowa.edu';
-
 // Directory aliases for nightatthesciencelabs.conference.uiowa.edu.
 $sites['conferencenightatthesciencelabs.uiowa.ddev.site'] = 'nightatthesciencelabs.conference.uiowa.edu';
 $sites['conferencenightatthesciencelabs.dev.drupal.uiowa.edu'] = 'nightatthesciencelabs.conference.uiowa.edu';
@@ -1785,12 +1779,6 @@ $sites['fohr.uiowa.ddev.site'] = 'hr.fo.uiowa.edu';
 $sites['fohr.dev.drupal.uiowa.edu'] = 'hr.fo.uiowa.edu';
 $sites['fohr.stage.drupal.uiowa.edu'] = 'hr.fo.uiowa.edu';
 $sites['fohr.prod.drupal.uiowa.edu'] = 'hr.fo.uiowa.edu';
-
-// Directory aliases for facultyhonors.clas.uiowa.edu.
-$sites['clasfacultyhonors.uiowa.ddev.site'] = 'facultyhonors.clas.uiowa.edu';
-$sites['clasfacultyhonors.dev.drupal.uiowa.edu'] = 'facultyhonors.clas.uiowa.edu';
-$sites['clasfacultyhonors.stage.drupal.uiowa.edu'] = 'facultyhonors.clas.uiowa.edu';
-$sites['clasfacultyhonors.prod.drupal.uiowa.edu'] = 'facultyhonors.clas.uiowa.edu';
 
 // Directory aliases for iddrc.uiowa.edu.
 $sites['iddrc.uiowa.ddev.site'] = 'iddrc.uiowa.edu';
@@ -5086,12 +5074,6 @@ $sites['labgurung.dev.drupal.uiowa.edu'] = 'gurung.lab.uiowa.edu';
 $sites['labgurung.stage.drupal.uiowa.edu'] = 'gurung.lab.uiowa.edu';
 $sites['labgurung.prod.drupal.uiowa.edu'] = 'gurung.lab.uiowa.edu';
 
-// Directory aliases for maretzky.lab.uiowa.edu.
-$sites['labmaretzky.uiowa.ddev.site'] = 'maretzky.lab.uiowa.edu';
-$sites['labmaretzky.dev.drupal.uiowa.edu'] = 'maretzky.lab.uiowa.edu';
-$sites['labmaretzky.stage.drupal.uiowa.edu'] = 'maretzky.lab.uiowa.edu';
-$sites['labmaretzky.prod.drupal.uiowa.edu'] = 'maretzky.lab.uiowa.edu';
-
 // Directory aliases for meier.lab.uiowa.edu.
 $sites['labmeier.uiowa.ddev.site'] = 'meier.lab.uiowa.edu';
 $sites['labmeier.dev.drupal.uiowa.edu'] = 'meier.lab.uiowa.edu';
@@ -8097,3 +8079,45 @@ $sites['labartemyev.uiowa.ddev.site'] = 'artemyev.lab.uiowa.edu';
 $sites['labartemyev.dev.drupal.uiowa.edu'] = 'artemyev.lab.uiowa.edu';
 $sites['labartemyev.stage.drupal.uiowa.edu'] = 'artemyev.lab.uiowa.edu';
 $sites['labartemyev.prod.drupal.uiowa.edu'] = 'artemyev.lab.uiowa.edu';
+
+// Directory aliases for insight.program.uiowa.edu.
+$sites['programinsight.uiowa.ddev.site'] = 'insight.program.uiowa.edu';
+$sites['programinsight.dev.drupal.uiowa.edu'] = 'insight.program.uiowa.edu';
+$sites['programinsight.stage.drupal.uiowa.edu'] = 'insight.program.uiowa.edu';
+$sites['programinsight.prod.drupal.uiowa.edu'] = 'insight.program.uiowa.edu';
+
+// Directory aliases for healthscience-exp.program.uiowa.edu.
+$sites['programhealthscience-exp.uiowa.ddev.site'] = 'healthscience-exp.program.uiowa.edu';
+$sites['programhealthscience-exp.dev.drupal.uiowa.edu'] = 'healthscience-exp.program.uiowa.edu';
+$sites['programhealthscience-exp.stage.drupal.uiowa.edu'] = 'healthscience-exp.program.uiowa.edu';
+$sites['programhealthscience-exp.prod.drupal.uiowa.edu'] = 'healthscience-exp.program.uiowa.edu';
+
+// Directory aliases for isd.course.uiowa.edu.
+$sites['courseisd.uiowa.ddev.site'] = 'isd.course.uiowa.edu';
+$sites['courseisd.dev.drupal.uiowa.edu'] = 'isd.course.uiowa.edu';
+$sites['courseisd.stage.drupal.uiowa.edu'] = 'isd.course.uiowa.edu';
+$sites['courseisd.prod.drupal.uiowa.edu'] = 'isd.course.uiowa.edu';
+
+// Directory aliases for fischer.lab.uiowa.edu.
+$sites['labfischer.uiowa.ddev.site'] = 'fischer.lab.uiowa.edu';
+$sites['labfischer.dev.drupal.uiowa.edu'] = 'fischer.lab.uiowa.edu';
+$sites['labfischer.stage.drupal.uiowa.edu'] = 'fischer.lab.uiowa.edu';
+$sites['labfischer.prod.drupal.uiowa.edu'] = 'fischer.lab.uiowa.edu';
+
+// Directory aliases for morita.lab.uiowa.edu.
+$sites['labmorita.uiowa.ddev.site'] = 'morita.lab.uiowa.edu';
+$sites['labmorita.dev.drupal.uiowa.edu'] = 'morita.lab.uiowa.edu';
+$sites['labmorita.stage.drupal.uiowa.edu'] = 'morita.lab.uiowa.edu';
+$sites['labmorita.prod.drupal.uiowa.edu'] = 'morita.lab.uiowa.edu';
+
+// Directory aliases for tip.tippie.uiowa.edu.
+$sites['tippietip.uiowa.ddev.site'] = 'tip.tippie.uiowa.edu';
+$sites['tippietip.dev.drupal.uiowa.edu'] = 'tip.tippie.uiowa.edu';
+$sites['tippietip.stage.drupal.uiowa.edu'] = 'tip.tippie.uiowa.edu';
+$sites['tippietip.prod.drupal.uiowa.edu'] = 'tip.tippie.uiowa.edu';
+
+// Directory aliases for dbricker.org.uiowa.edu.
+$sites['orgdbricker.uiowa.ddev.site'] = 'dbricker.org.uiowa.edu';
+$sites['orgdbricker.dev.drupal.uiowa.edu'] = 'dbricker.org.uiowa.edu';
+$sites['orgdbricker.stage.drupal.uiowa.edu'] = 'dbricker.org.uiowa.edu';
+$sites['orgdbricker.prod.drupal.uiowa.edu'] = 'dbricker.org.uiowa.edu';
