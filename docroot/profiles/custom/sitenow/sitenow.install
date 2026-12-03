@@ -9,6 +9,7 @@
  */
 
 use Drupal\Component\Utility\Html;
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Config\FileStorage;
 use Drupal\Core\Database\Database;
 use Drupal\Core\Entity\Display\EntityDisplayInterface;
@@ -26,6 +27,7 @@ use Drupal\menu_link_content\Entity\MenuLinkContent;
 use Drupal\node\Entity\Node;
 use Drupal\node\NodeAccessRebuild;
 use Drupal\paragraphs\Entity\Paragraph;
+use Drupal\paragraphs\ParagraphInterface;
 use Drupal\uiowa_core\Entity\Card;
 use Drupal\uiowa_core\Entity\Event;
 
@@ -5000,4 +5002,192 @@ function sitenow_update_10044() {
   \Drupal::service('entity_field.manager')->clearCachedFieldDefinitions();
 
   return t('Removed orphaned field definitions: @fields.', ['@fields' => implode(', ', $removed)]);
+}
+
+/**
+ * One-time preservation of existing IDs for accordion collection items.
+ *
+ * The automatic anchor ID for a collection item has
+ * "accordion-item-{block_id}-{delta}". Freeze that value into the
+ * field_unique_id field so existing anchors keep resolving once new items
+ * default to the collection item headline method.
+ */
+function sitenow_update_10045() {
+  $database = \Drupal::database();
+  $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  $paragraph_storage = \Drupal::entityTypeManager()->getStorage('paragraph');
+  $count = 0;
+  $tags = [];
+
+  _update_all_blocks_by_plugin_id('inline_block:uiowa_collection', function (&$component, $block) use ($database, $block_storage, $paragraph_storage, &$count, &$tags) {
+    if (!$block instanceof BlockContentInterface || !$block->id()) {
+      return;
+    }
+
+    // Resolve deltas against the block's default revision, matching how the
+    // current anchor IDs are generated at render time.
+    $current = $block_storage->load($block->id());
+    if (!$current) {
+      return;
+    }
+    $deltas = [];
+    foreach ($current->get('field_uiowa_collection_items')->getValue() as $delta => $item) {
+      $deltas[$item['target_id']] = $delta;
+    }
+
+    foreach ($block->get('field_uiowa_collection_items')->getValue() as $item) {
+      if (empty($item['target_id']) || empty($item['target_revision_id'])) {
+        continue;
+      }
+
+      // Preserve ids for published only, respecting existing values.
+      $paragraph = $paragraph_storage->loadRevision($item['target_revision_id']);
+      if (!$paragraph instanceof ParagraphInterface || !$paragraph->get('field_unique_id')->isEmpty()) {
+        continue;
+      }
+
+      $delta = $deltas[$item['target_id']] ?? 0;
+      $unique_id = 'accordion-item-' . $block->id() . '-' . $delta;
+
+      // Freeze the current anchor ID onto the pinned revision's row.
+      $database->merge('paragraph_revision__field_unique_id')
+        ->keys([
+          'entity_id' => $item['target_id'],
+          'revision_id' => $item['target_revision_id'],
+          'deleted' => 0,
+          'delta' => 0,
+          'langcode' => 'en',
+        ])
+        ->fields([
+          'bundle' => 'uiowa_collection_item',
+          'field_unique_id_value' => $unique_id,
+        ])
+        ->execute();
+
+      $tags[] = 'paragraph:' . $item['target_id'];
+      $tags['block_content:' . $block->id()] = 'block_content:' . $block->id();
+      $count++;
+    }
+  });
+
+  // Invalidate cache so that direct db edits are re-rendered.
+  if ($tags) {
+    Cache::invalidateTags(array_values($tags));
+  }
+
+  \Drupal::logger('sitenow')->notice('Backfilled unique IDs for @count collection items.', ['@count' => $count]);
+
+  return t('Backfilled unique IDs for @count collection items.', ['@count' => $count]);
+}
+
+/**
+ * Uninstall Field UI on Acquia environments ahead of config import.
+ *
+ * Field UI now lives in the local config split only. The deployment runs updb
+ * before cim, so uninstalling here ahead of the normal cim conflicts.
+ */
+function sitenow_update_10046() {
+  if (!getenv('AH_SITE_ENVIRONMENT')) {
+    return t('Not an Acquia environment; Field UI left installed.');
+  }
+
+  if (!\Drupal::moduleHandler()->moduleExists('field_ui')) {
+    return t('Field UI is not installed.');
+  }
+
+  \Drupal::service('module_installer')->uninstall(['field_ui']);
+
+  return t('Uninstalled Field UI.');
+}
+
+/**
+ * Trim whitespace from the Google Tag container IDs.
+ *
+ * Sitenow_update_10040 only trimmed the ends of container IDs, so spaces
+ * elsewhere survived, and it never updated
+ * google_tag.settings:default_google_tag_entity.
+ * Cache tags built from those IDs contain a space and Purge rejects them.
+ */
+function sitenow_update_10047() {
+  $config_factory = \Drupal::configFactory();
+  // Direct edits. Using the config API invalidates and adds to the queue
+  // again causing a runaround.
+  $storage = \Drupal::service('config.storage');
+  $strip = fn($value) => preg_replace('/\s+/', '', $value);
+  $old_ids = [];
+
+  foreach ($config_factory->listAll('google_tag.container.') as $config_name) {
+    $id = substr($config_name, strlen('google_tag.container.'));
+    $clean_id = $strip($id);
+    $clean_name = 'google_tag.container.' . $clean_id;
+    $data = $storage->read($config_name);
+    $tag_ids = $data['tag_container_ids'] ?? [];
+    $clean_tag_ids = array_map($strip, $tag_ids);
+
+    if ($clean_id === $id && $clean_tag_ids === $tag_ids) {
+      continue;
+    }
+
+    $data['id'] = $clean_id;
+    $data['label'] = trim($data['label'] ?? $clean_id);
+    $data['tag_container_ids'] = $clean_tag_ids;
+
+    // Keep any container that already holds the clean name.
+    if ($storage->exists($clean_name)) {
+      $storage->delete($config_name);
+    }
+    else {
+      $storage->rename($config_name, $clean_name);
+      $storage->write($clean_name, $data);
+    }
+    $old_ids[] = $id;
+  }
+
+  $settings = $config_factory->getEditable('google_tag.settings');
+  $default = $settings->get('default_google_tag_entity');
+  if (is_string($default) && $default !== $strip($default)) {
+    $settings->set('default_google_tag_entity', $strip($default))->save();
+    $old_ids[] = $default;
+  }
+
+  if ($old_ids) {
+    $config_factory->reset();
+
+    // Surface any other config that still points at a renamed ID.
+    $database = \Drupal::database();
+    foreach (array_unique($old_ids) as $old_id) {
+      $referrers = $database->select('config', 'c')
+        ->fields('c', ['name'])
+        ->condition('collection', '')
+        ->condition('data', '%' . $database->escapeLike($old_id) . '%', 'LIKE')
+        ->execute()
+        ->fetchCol();
+      if ($referrers) {
+        \Drupal::logger('sitenow')->warning('Config still references renamed Google Tag ID "@id": @names', [
+          '@id' => $old_id,
+          '@names' => implode(', ', $referrers),
+        ]);
+      }
+    }
+  }
+
+  // Drop queued purge items whose tag still contains whitespace, otherwise
+  // they keep failing on every queue run. This runs even when config was
+  // already clean, since the queue can outlive the config fix.
+  $database = \Drupal::database();
+  $purged = 0;
+  if ($database->schema()->tableExists('purge_queue')) {
+    $purged = $database->delete('purge_queue')
+      ->condition('data', 'config:google_tag\\.container\\.[^"]*[[:space:]]', 'REGEXP')
+      ->execute();
+  }
+
+  if (!$old_ids && !$purged) {
+    return t('No Google Tag container IDs or queued purge tags contained whitespace.');
+  }
+
+  return t('Removed whitespace from @count Google Tag ID(s) and @purged queued purge item(s).', [
+    '@count' => count($old_ids),
+    '@purged' => $purged,
+  ]);
 }
