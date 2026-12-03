@@ -263,12 +263,12 @@ HELP);
           : CheckResult::fail("Site {$host} is not in sitenow/manifest.yml. Nothing to delete.");
       }),
       new Check(self::CHECK_NOT_DEFAULT_SITE, function () use ($dir, $host): CheckResult {
-        // demo.sitenow.uiowa.edu is in the manifest and sites.php maps it to
-        // 'default', so every other check passes for it: the directory exists
-        // and its derived database is the application's own. Deleting it takes
-        // out docroot/sites/default, the application database, the default
-        // site's files on all three mounts, and the sites.php aliases the whole
-        // application is served on.
+        // An application's own default site, if ever listed in the manifest,
+        // would be one sites.php maps to 'default', so every other check
+        // passes for it: the directory exists and its derived database is the
+        // application's own. Deleting it takes out docroot/sites/default, the
+        // application database, the default site's files on all three mounts,
+        // and the sites.php aliases the whole application is served on.
         return $dir !== self::DEFAULT_SITE_DIRECTORY
           ? CheckResult::pass()
           : CheckResult::fail("{$host} resolves to the shared docroot/sites/default directory, which this command will not delete.");
@@ -370,13 +370,7 @@ HELP);
    *   environment the alias does not define.
    */
   protected function mountsByEnv(string $app): array {
-    $path = "{$this->repoRoot}/drush/sites/{$app}.site.yml";
-
-    if (!is_file($path)) {
-      return [];
-    }
-
-    $alias = Yaml::parseFile($path) ?? [];
+    $alias = Multisite::getAliasFile(Multisite::aliasDir($this->repoRoot), $app);
     $mounts = [];
 
     foreach (self::ENVIRONMENTS as $env) {
@@ -501,26 +495,26 @@ HELP);
           : CheckResult::warn("Database {$input['db']} is not on {$input['app']}. Already deleted, or it never existed.");
       }),
       new Check(self::CHECK_DATABASE_NAME_MATCHES, function () use ($cloud, $input): CheckResult {
-        // The site's blt.yml is authoritative for the database it uses. If that
-        // disagrees with the name derived from the directory, the derived name
-        // belongs to a database this site never used, so refuse rather than
-        // guess which one to delete.
+        // The site's drs/config.yml is authoritative for the database it uses.
+        // If that disagrees with the name derived from the directory, the
+        // derived name belongs to a database this site never used, so refuse
+        // rather than guess which one to delete.
         $dir = $input['dir'];
-        $blt_path = "{$this->repoRoot}/docroot/sites/{$dir}/blt.yml";
+        $config_path = "{$this->repoRoot}/docroot/sites/{$dir}/drs/config.yml";
 
-        if (is_file($blt_path)) {
-          $configured = Yaml::parseFile($blt_path)['drupal']['db']['database'] ?? NULL;
+        if (is_file($config_path)) {
+          $configured = Yaml::parseFile($config_path)['drupal']['db']['database'] ?? NULL;
 
           return $configured === $input['db']
             ? CheckResult::pass()
-            : CheckResult::fail("Database mismatch: docroot/sites/{$dir}/blt.yml names '{$configured}', expected '{$input['db']}'.");
+            : CheckResult::fail("Database mismatch: docroot/sites/{$dir}/drs/config.yml names '{$configured}', expected '{$input['db']}'.");
         }
 
-        // blt.yml goes with the site directory, so a run interrupted during the
-        // repository removals leaves the derived name unconfirmable.
+        // drs/config.yml goes with the site directory, so a run interrupted
+        // during the repository removals leaves the derived name unconfirmable.
         return empty($cloud['database'])
-          ? CheckResult::warn("No blt.yml at docroot/sites/{$dir} to confirm database '{$input['db']}', which is already absent from {$input['app']}.")
-          : CheckResult::fail("No blt.yml at docroot/sites/{$dir} to confirm database '{$input['db']}', which is still on {$input['app']}. Restore the site directory first: git checkout -- docroot/sites/{$dir}");
+          ? CheckResult::warn("No drs/config.yml at docroot/sites/{$dir} to confirm database '{$input['db']}', which is already absent from {$input['app']}.")
+          : CheckResult::fail("No drs/config.yml at docroot/sites/{$dir} to confirm database '{$input['db']}', which is still on {$input['app']}. Restore the site directory first: git checkout -- docroot/sites/{$dir}");
       }),
       new Check(self::CHECK_CLOUD_DOMAINS, function () use ($cloud, $input): CheckResult {
         return $cloud['domains']

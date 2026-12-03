@@ -7,6 +7,7 @@ use AcquiaCloudApi\Connector\Connector;
 use AcquiaCloudApi\Endpoints\Applications;
 use AcquiaCloudApi\Endpoints\Environments;
 use AcquiaCloudApi\Endpoints\SslCertificates;
+use SiteNow\Acquia\RetryingClient;
 use SiteNow\Command\SiteUpdateCommand;
 use SiteNow\Config\Credentials;
 use SiteNow\Config\Manifest;
@@ -57,12 +58,13 @@ trait SiteNowCommandsTrait {
    *   An authenticated Acquia Cloud API client.
    */
   protected function getAcquiaCloudApiClient(string $key, string $secret): Client {
-    $connector = new Connector([
+    $connector = fn() => new Connector([
       'key'    => $key,
       'secret' => $secret,
     ]);
 
-    return Client::factory($connector);
+    // Custom extend of Client that retries once on an expired token.
+    return RetryingClient::factory($connector())->setConnectorFactory($connector);
   }
 
   /**
@@ -142,7 +144,6 @@ trait SiteNowCommandsTrait {
    *   The drush alias identifier (e.g., 'siteswebcommunity.prod').
    */
   protected function getDrushAlias(string $multisite): string {
-    // @todo Move out of BLT.
     return Multisite::getIdentifier('http://' . $multisite);
   }
 
@@ -228,8 +229,8 @@ trait SiteNowCommandsTrait {
    * Resolve a host to its multisite directory via sites.php.
    *
    * Mirrors Drupal's own aliasing: sites.php maps alias hosts to a directory,
-   * and a host with no entry uses a same-named directory. This is what lets the
-   * default site be addressed by its real domain (demo.sitenow.uiowa.edu) while
+   * and a host with no entry uses a same-named directory. This is what lets an
+   * application's own default site be addressed by its real domain while
    * resolving to the default directory, and it is what keeps file syncs landing
    * in the right directory.
    *
@@ -281,6 +282,19 @@ trait SiteNowCommandsTrait {
     $dir = $this->siteDirectory($host);
 
     return $dir === 'default' ? $app : str_replace(['.', '-'], '_', $dir);
+  }
+
+  /**
+   * Get the path of a site's local settings file.
+   *
+   * @param string $host
+   *   The site host / canonical domain.
+   *
+   * @return string
+   *   Absolute path to the site's local.settings.php.
+   */
+  protected function localSettingsFile(string $host): string {
+    return "{$this->repoRoot}/docroot/sites/{$this->siteDirectory($host)}/settings/local.settings.php";
   }
 
   /**
@@ -526,30 +540,6 @@ trait SiteNowCommandsTrait {
     }
 
     return [$current_app];
-  }
-
-  /**
-   * Determine if the SSH agent precondition can be skipped.
-   *
-   * On Acquia Cloud, restrictToRunningApp() already pins the selection to the
-   * application running the command; when --env also matches the running
-   * environment, every resulting drush alias points right back at this same
-   * environment. Drush resolves that locally rather than over SSH — the same
-   * way the Acquia-provisioned drush-cron.sh scheduled job runs drush against
-   * its own environment's alias on every application with no SSH agent
-   * available (confirmed directly on uiowa07.prod: no agent is running
-   * there, yet `drush @uiowa07.prod status` succeeds). A different --env is
-   * a genuinely different environment reached over real SSH, so the agent is
-   * still required there.
-   *
-   * @param string $env
-   *   The --env option value.
-   *
-   * @return bool
-   *   TRUE when the SSH agent precondition can be skipped.
-   */
-  protected function canSkipSshAgent(string $env): bool {
-    return $this->isAcquia() && $env === getenv('AH_SITE_ENVIRONMENT');
   }
 
   /**

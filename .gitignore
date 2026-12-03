@@ -43,7 +43,6 @@ deployment_identifier
 bin/*
 tmp
 reports
-/travis_wait*
 
 # OS X
 .DS_Store
@@ -160,6 +159,13 @@ drush/sites/.checksums
 # PHPCS
 .phpcs-cache
 
+# Backups written by GNU patch. The post-drupal-scaffold-cmd hooks in
+# composer.json run `patch` directly, which regenerates these on every
+# install.
+*.orig
+*.rej
+
 # PHPUnit
 phpunit.xml
 .phpunit.result.cache
+.phpunit.cache/
