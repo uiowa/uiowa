@@ -19,7 +19,7 @@ source "$(dirname "$0")/colors.sh"
 echo -e "${GREEN}=== Running Linting & Validation ===${NC}\n"
 
 # Ensure we're in the project root
-cd "${TRAVIS_BUILD_DIR:-${GITHUB_WORKSPACE:-/var/www/html}}"
+cd "${GITHUB_WORKSPACE:-/var/www/html}"
 
 LINT_FAILED=0
 
@@ -34,7 +34,7 @@ fi
 
 # 2. PHP Syntax Linting
 echo -e "${YELLOW}2. Linting PHP files for syntax errors...${NC}"
-PHP_FILES=$(find docroot/modules/custom docroot/themes/custom docroot/profiles/custom blt/src tests/phpunit -type f \( -name "*.php" -o -name "*.module" -o -name "*.install" -o -name "*.profile" \) 2>/dev/null || true)
+PHP_FILES=$(find docroot/modules/custom docroot/themes/custom docroot/profiles/custom tests/phpunit -type f \( -name "*.php" -o -name "*.module" -o -name "*.install" -o -name "*.profile" \) 2>/dev/null || true)
 PHP_LINT_FAILED=0
 PHP_COUNT=0
 
@@ -156,7 +156,7 @@ fi
 echo "Configuration: phpcs.xml"
 echo ""
 
-if vendor/bin/phpcs --standard=phpcs.xml; then
+if vendor/bin/phpcs --standard=phpcs.xml --runtime-set testVersion 8.4-; then
   echo -e "\n${GREEN}✓ PHPCS passed${NC}\n"
 else
   echo -e "\n${RED}✗ PHPCS failed${NC}"

@@ -10,6 +10,7 @@ error_redirect_url: ''
 error_throw: false
 login_error_keep_session: false
 local_login_saml_error: false
+logout_drupal_idp: false
 logout_different_user: false
 drupal_login_roles: {  }
 sp_entity_id: OVERRIDDEN
@@ -17,7 +18,6 @@ sp_name_id_format: 'urn:oasis:names:tc:SAML:2.0:nameid-format:transient'
 sp_x509_certificate: OVERRIDDEN
 sp_new_certificate: ''
 sp_private_key: OVERRIDDEN
-metadata_valid_secs: null
 metadata_cache_http: false
 idp_entity_id: OVERRIDDEN
 idp_single_sign_on_service: 'https://overridden.drupal.prod.uiowa.edu'
@@ -59,6 +59,7 @@ security_request_authn_context: true
 security_lowercase_url_encoding: true
 security_logout_reuse_sigs: false
 security_allow_repeat_attribute_name: false
+security_reject_replayed_assertions: true
 debug_display_error_details: false
 debug_log_in: false
 debug_log_saml_in: false
@@ -67,6 +68,8 @@ debug_phpsaml: false
 use_proxy_headers: false
 use_base_url: true
 bypass_relay_state_check: false
+idp_http_binding: redirect
+idp_message_max_size: null
 idp_cert_type: single
 idp_x509_certificate: ''
 idp_x509_certificate_multi: ''

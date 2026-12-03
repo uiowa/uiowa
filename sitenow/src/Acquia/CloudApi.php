@@ -51,7 +51,7 @@ class CloudApi {
    *   TRUE if the application still reports the database.
    */
   public function databaseExists(string $appUuid, string $dbName): bool {
-    foreach ((new Databases($this->client))->getAll($appUuid) as $database) {
+    foreach ((new Databases($this->client))->getNames($appUuid) as $database) {
       if ($database->name === $dbName) {
         return TRUE;
       }
