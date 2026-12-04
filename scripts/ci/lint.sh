@@ -19,7 +19,7 @@ source "$(dirname "$0")/colors.sh"
 echo -e "${GREEN}=== Running Linting & Validation ===${NC}\n"
 
 # Ensure we're in the project root
-cd "${TRAVIS_BUILD_DIR:-${GITHUB_WORKSPACE:-/var/www/html}}"
+cd "${GITHUB_WORKSPACE:-/var/www/html}"
 
 LINT_FAILED=0
 
@@ -156,7 +156,7 @@ fi
 echo "Configuration: phpcs.xml"
 echo ""
 
-if vendor/bin/phpcs --standard=phpcs.xml --runtime-set testVersion 8.3-; then
+if vendor/bin/phpcs --standard=phpcs.xml --runtime-set testVersion 8.4-; then
   echo -e "\n${GREEN}✓ PHPCS passed${NC}\n"
 else
   echo -e "\n${RED}✗ PHPCS failed${NC}"
