@@ -8121,3 +8121,9 @@ $sites['orgdbricker.uiowa.ddev.site'] = 'dbricker.org.uiowa.edu';
 $sites['orgdbricker.dev.drupal.uiowa.edu'] = 'dbricker.org.uiowa.edu';
 $sites['orgdbricker.stage.drupal.uiowa.edu'] = 'dbricker.org.uiowa.edu';
 $sites['orgdbricker.prod.drupal.uiowa.edu'] = 'dbricker.org.uiowa.edu';
+
+// Directory aliases for reu.cs.uiowa.edu.
+$sites['csreu.uiowa.ddev.site'] = 'reu.cs.uiowa.edu';
+$sites['csreu.dev.drupal.uiowa.edu'] = 'reu.cs.uiowa.edu';
+$sites['csreu.stage.drupal.uiowa.edu'] = 'reu.cs.uiowa.edu';
+$sites['csreu.prod.drupal.uiowa.edu'] = 'reu.cs.uiowa.edu';
