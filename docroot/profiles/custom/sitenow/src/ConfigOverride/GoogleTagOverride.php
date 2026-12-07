@@ -64,6 +64,11 @@ class GoogleTagOverride implements ConfigFactoryOverrideInterface {
 
     if (getenv('AH_SITE_ENVIRONMENT') !== 'prod' || $gtag_disabled) {
       foreach ($container_names as $name) {
+        // @todo Remove this. It temporarily bypasses overrides
+        // to allow for sandbox's GTM container to load in the dev environment.
+        if (getenv('AH_SITE_ENVIRONMENT') === 'dev' && \Drupal::getContainer()->getParameter('site.path') === 'sites/sandbox.uiowa.edu' && $name === 'google_tag.container.gtm') {
+          continue;
+        }
         $overrides[$name]['status'] = FALSE;
       }
     }
