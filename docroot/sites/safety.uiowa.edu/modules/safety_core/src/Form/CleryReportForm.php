@@ -6,6 +6,7 @@ use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\safety_core\Controller\CleryController;
+use Drupal\safety_core\DateLimit;
 
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -62,12 +63,11 @@ class CleryReportForm extends FormBase {
       '#title' => '<span class="headline headline--serif headline--underline h5">' . $this->t('Incident Details') . '</span>',
     ];
 
-    $form['incident_details']['date_offense_reported'] = [
+    $form['incident_details']['date_offense_reported'] = DateLimit::notFuture([
       '#type' => 'date',
       '#title' => $this->t('Date Reported'),
       '#required' => TRUE,
-      '#attributes' => ['data-no-future' => TRUE],
-    ];
+    ]);
 
     $form['incident_details']['time_offense_reported'] = [
       '#required' => TRUE,
@@ -143,11 +143,10 @@ class CleryReportForm extends FormBase {
       ],
     ];
 
-    $form['occurrence']['exact_date_container']['date_offense_occured'] = [
+    $form['occurrence']['exact_date_container']['date_offense_occured'] = DateLimit::notFuture([
       '#type' => 'date',
       '#title' => $this->t('Date Occurred'),
-      '#attributes' => ['data-no-future' => TRUE],
-    ];
+    ]);
 
     // Exact time container (shown when time_type = 'exact').
     $form['occurrence']['exact_time_container'] = [
@@ -179,11 +178,10 @@ class CleryReportForm extends FormBase {
       ],
     ];
 
-    $form['occurrence']['start_date_container']['date_start'] = [
+    $form['occurrence']['start_date_container']['date_start'] = DateLimit::notFuture([
       '#type' => 'date',
       '#title' => $this->t('Start Date'),
-      '#attributes' => ['data-no-future' => TRUE],
-    ];
+    ]);
 
     // Start time container (shown when time_type = 'range').
     $form['occurrence']['start_time_container'] = [
@@ -215,11 +213,10 @@ class CleryReportForm extends FormBase {
       ],
     ];
 
-    $form['occurrence']['end_date_container']['date_end'] = [
+    $form['occurrence']['end_date_container']['date_end'] = DateLimit::notFuture([
       '#type' => 'date',
       '#title' => $this->t('End Date'),
-      '#attributes' => ['data-no-future' => TRUE],
-    ];
+    ]);
 
     // End time container (shown when time_type = 'range').
     $form['occurrence']['end_time_container'] = [
@@ -387,12 +384,11 @@ class CleryReportForm extends FormBase {
       '#default_value' => $contact_data['phone'] ?? '',
     ];
 
-    $contact['date_of_birth'] = [
+    $contact['date_of_birth'] = DateLimit::notFuture([
       '#type' => 'date',
       '#title' => $this->t('Date of Birth'),
       '#default_value' => $contact_data['date_of_birth'] ?? '',
-      '#attributes' => ['data-no-future' => TRUE],
-    ];
+    ]);
 
   }
 
@@ -461,25 +457,6 @@ class CleryReportForm extends FormBase {
     FormStateInterface $form_state,
   ) {
     return $form['contacts']['contacts_container'];
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function validateForm(array &$form, FormStateInterface $form_state) {
-    $today = date('Y-m-d');
-    $fields = [
-      'date_offense_reported',
-      'date_offense_occured',
-      'date_start',
-      'date_end',
-    ];
-    foreach ($fields as $field) {
-      $value = $form_state->getValue($field);
-      if ($value && $value > $today) {
-        $form_state->setErrorByName($field, $this->t('Dates cannot be in the future.'));
-      }
-    }
   }
 
   /**

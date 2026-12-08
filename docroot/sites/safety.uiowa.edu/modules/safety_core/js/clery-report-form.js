@@ -1,16 +1,6 @@
 (function (Drupal, once) {
   Drupal.behaviors.csaReportFormValidation = {
     attach: function (context, settings) {
-      // Set in the browser because the page is cached.
-      const now = new Date();
-      const today = [
-        now.getFullYear(),
-        String(now.getMonth() + 1).padStart(2, '0'),
-        String(now.getDate()).padStart(2, '0'),
-      ].join('-');
-      once('clery-no-future', '[data-no-future]', context).forEach(function (field) {
-        field.max = today;
-      });
 
       // Function to attach validation to required fields.
       function attachValidationToRequiredFields() {
