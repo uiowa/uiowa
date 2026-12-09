@@ -7756,12 +7756,6 @@ $sites['siteshawkeyemakerhub.dev.drupal.uiowa.edu'] = 'hawkeyemakerhub.sites.uio
 $sites['siteshawkeyemakerhub.stage.drupal.uiowa.edu'] = 'hawkeyemakerhub.sites.uiowa.edu';
 $sites['siteshawkeyemakerhub.prod.drupal.uiowa.edu'] = 'hawkeyemakerhub.sites.uiowa.edu';
 
-// Directory aliases for kleimn.sites.uiowa.edu.
-$sites['siteskleimn.uiowa.ddev.site'] = 'kleimn.sites.uiowa.edu';
-$sites['siteskleimn.dev.drupal.uiowa.edu'] = 'kleimn.sites.uiowa.edu';
-$sites['siteskleimn.stage.drupal.uiowa.edu'] = 'kleimn.sites.uiowa.edu';
-$sites['siteskleimn.prod.drupal.uiowa.edu'] = 'kleimn.sites.uiowa.edu';
-
 // Directory aliases for neuroinnovation.lab.uiowa.edu.
 $sites['labneuroinnovation.uiowa.ddev.site'] = 'neuroinnovation.lab.uiowa.edu';
 $sites['labneuroinnovation.dev.drupal.uiowa.edu'] = 'neuroinnovation.lab.uiowa.edu';
