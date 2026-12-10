@@ -18,6 +18,19 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * @property string $endpoint The Profiles client API endpoint.
  */
 class Client {
+
+  /**
+   * Seconds to wait for a connection to the Profiles API.
+   */
+  const CONNECT_TIMEOUT = 3;
+
+  /**
+   * Seconds to wait for a whole Profiles API response.
+   *
+   * A page that needs the API can't be sent until it answers, so a stalled
+   * request must not hold the page for the HTTP client's 30 second default.
+   */
+  const TIMEOUT = 10;
   /**
    * The Profiles settings config.
    *
@@ -126,14 +139,17 @@ class Client {
   protected function setEndpoint() {
     $endpoint = '';
 
-    if ($this->environment === 'test') {
-      $endpoint = 'https://profiles-test.uiowa.edu/api';
+    if ($this->environment === 'feature') {
+      $endpoint = 'https://api-feature.profiles.uiowa.edu/api';
+    }
+    elseif ($this->environment === 'test') {
+      $endpoint = 'https://api-test.profiles.uiowa.edu/api';
     }
     elseif ($this->environment === 'prod') {
-      $endpoint = 'https://profiles.uiowa.edu/api';
+      $endpoint = 'https://api.profiles.uiowa.edu/api';
     }
 
-    if (!isset($endpoint)) {
+    if ($endpoint === '') {
       $this->logger->error('Invalid environment @env. Unable to set API endpoint.', [
         '@env' => $this->environment,
       ]);
@@ -153,6 +169,7 @@ class Client {
    *   The request parameters as an array. The api-key must be set.
    * @param array $options
    *   The request options as an array. The expected Accept header must be set.
+   *   Timeouts default to the class constants.
    *
    * @return string
    *   The API response data.
@@ -160,6 +177,10 @@ class Client {
   public function request($method, $path, array $params, array $options) {
     $path = ltrim($path, '/');
     $params = UrlHelper::buildQuery($params);
+    $options += [
+      'connect_timeout' => static::CONNECT_TIMEOUT,
+      'timeout' => static::TIMEOUT,
+    ];
 
     try {
       $response = $this->httpClient->request($method, "$this->endpoint/$path?$params", $options);

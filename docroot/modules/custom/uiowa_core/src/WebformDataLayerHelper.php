@@ -2,6 +2,7 @@
 
 namespace Drupal\uiowa_core;
 
+use Drupal\Component\Utility\Crypt;
 use Drupal\Component\Utility\UrlHelper;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\webform\WebformSubmissionInterface;
@@ -72,11 +73,11 @@ class WebformDataLayerHelper {
       return;
     }
 
-    // The event can't follow a redirect off this site, so don't leave it
-    // queued for the user's next visit.
+    // The event can't follow a redirect off this site or to a file, so don't
+    // leave it queued for the user's next page view.
     $request = \Drupal::request();
     $response = $form_state->getResponse();
-    if ($response instanceof RedirectResponse && static::isOffSite($response->getTargetUrl(), $request)) {
+    if ($response instanceof RedirectResponse && !static::isSitePage($response->getTargetUrl(), $request)) {
       return;
     }
 
@@ -85,9 +86,14 @@ class WebformDataLayerHelper {
 
     // Grab the webform_id to send.
     // Submitted values are deliberately left out to avoid sending PII.
+    // The id lets the browser skip events it already pushed, e.g. when
+    // back/forward re-renders a page from the browser's history cache.
     $events[] = [
-      'event' => static::EVENT,
-      'webform_id' => $submission->getWebform()->id(),
+      'id' => Crypt::randomBytesBase64(8),
+      'data' => [
+        'event' => static::EVENT,
+        'webform_id' => $submission->getWebform()->id(),
+      ],
     ];
 
     $session->set(static::SESSION_KEY, $events);
@@ -121,7 +127,7 @@ class WebformDataLayerHelper {
   }
 
   /**
-   * Determines whether a URL points off this site.
+   * Determines whether a URL is a page on this site.
    *
    * @param string $url
    *   The URL.
@@ -129,10 +135,16 @@ class WebformDataLayerHelper {
    *   The current request.
    *
    * @return bool
-   *   TRUE if the URL is external to this site.
+   *   FALSE if the URL is external to this site or points to a file.
    */
-  protected static function isOffSite(string $url, Request $request): bool {
-    return UrlHelper::isExternal($url) && !UrlHelper::externalIsLocal($url, $request->getSchemeAndHttpHost());
+  protected static function isSitePage(string $url, Request $request): bool {
+    if (UrlHelper::isExternal($url) && !UrlHelper::externalIsLocal($url, $request->getSchemeAndHttpHost())) {
+      return FALSE;
+    }
+
+    // Drupal page paths don't end in a file extension.
+    $path = parse_url($url, PHP_URL_PATH) ?? '';
+    return !preg_match('/\.[a-z0-9]{2,5}$/i', $path);
   }
 
 }
