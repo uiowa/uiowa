@@ -1516,12 +1516,6 @@ $sites['provost.dev.drupal.uiowa.edu'] = 'provost.uiowa.edu';
 $sites['provost.stage.drupal.uiowa.edu'] = 'provost.uiowa.edu';
 $sites['provost.prod.drupal.uiowa.edu'] = 'provost.uiowa.edu';
 
-// Directory aliases for fiegel.lab.uiowa.edu.
-$sites['labfiegel.uiowa.ddev.site'] = 'fiegel.lab.uiowa.edu';
-$sites['labfiegel.dev.drupal.uiowa.edu'] = 'fiegel.lab.uiowa.edu';
-$sites['labfiegel.stage.drupal.uiowa.edu'] = 'fiegel.lab.uiowa.edu';
-$sites['labfiegel.prod.drupal.uiowa.edu'] = 'fiegel.lab.uiowa.edu';
-
 // Directory aliases for pchs.lhpdc.law.uiowa.edu.
 $sites['lawlhpdcpchs.uiowa.ddev.site'] = 'pchs.lhpdc.law.uiowa.edu';
 $sites['lawlhpdcpchs.dev.drupal.uiowa.edu'] = 'pchs.lhpdc.law.uiowa.edu';
