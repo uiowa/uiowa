@@ -1,0 +1,14 @@
+diff --git a/src/Plugin/Block/SuperfishBlock.php b/src/Plugin/Block/SuperfishBlock.php
+index c4041c95ab7d03d686acfddb1e981adc5a8d0d67..cae77b9021920c9bc0f51a9c72a1e941f99f5e2d 100644
+--- a/src/Plugin/Block/SuperfishBlock.php
++++ b/src/Plugin/Block/SuperfishBlock.php
+@@ -1572,8 +1572,7 @@ class SuperfishBlock extends SystemMenuBlock {
+           break;
+ 
+         case 1:
+-          $ab = (int) $this->configuration['smallabt'];
+-          $plugins['smallscreen']['accordionButton'] = $ab != 1 ? $ab : 0;
++          $plugins['smallscreen']['accordionButton'] = (int) $this->configuration['smallabt'];
+           if ($this->t('Expand') != 'Expand') {
+             $plugins['smallscreen']['expandText'] = $this->t('Expand');
+           }

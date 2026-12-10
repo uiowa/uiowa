@@ -186,8 +186,7 @@ class CleryController extends ControllerBase {
     }
     else {
       $data = $this->fetchLogData($log_type, $start_date, $end_date);
-      // Cache for 24 hours.
-      $this->cacheBackend->set($cid, $data, time() + 86400);
+      $this->cacheBackend->set($cid, $data, time() + 3600);
     }
 
     return $limit ? array_slice($data, 0, $limit) : $data;
