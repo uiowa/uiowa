@@ -6,12 +6,6 @@
  */
 
 use Acquia\DrupalEnvironmentDetector\AcquiaDrupalEnvironmentDetector as EnvironmentDetector;
-use Drupal\Core\Installer\InstallerKernel;
-
-// Prevent access to uninstalled sites through the web interface.
-if (InstallerKernel::installationAttempted() && php_sapi_name() != 'cli') {
-  exit;
-}
 
 // Get some variables from the Acquia EnvironmentDetector or fall back to local.
 // Note that $site_path is always set and exposed by the Drupal Kernel.

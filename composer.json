@@ -475,6 +475,12 @@
         }
     },
     "scripts": {
+        "post-install-cmd": [
+            "rm -f docroot/core/install.php"
+        ],
+        "post-update-cmd": [
+            "rm -f docroot/core/install.php"
+        ],
         "post-drupal-scaffold-cmd": [
             "patch -p1 < patches/core_htaccess.patch",
             "patch -p1 < patches/development_services.patch"
