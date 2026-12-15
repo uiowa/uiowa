@@ -5256,15 +5256,25 @@ function sitenow_update_10048() {
       $webform->setSetting('form_attributes', array_intersect_key($form_attributes, ['class' => TRUE]));
     }
 
+    $full_width = FALSE;
     foreach ($webform->getElementsDecodedAndFlattened() as $key => $properties) {
       $stale = array_filter(array_intersect_key($properties, array_flip($element_keys)));
       if ($stale) {
         $remove($webform, "element $key", $stale);
         $webform->setElementProperties($key, array_diff_key($properties, $stale));
+        $submit_style = str_replace(' ', '', $stale['#submit__attributes']['style'] ?? '');
+        $full_width = $full_width || str_contains($submit_style, 'width:100%');
       }
     }
 
-    if ($removed > $before) {
+    // Preserve full-width submit buttons with the supported form class.
+    if ($full_width) {
+      $form_attributes = $webform->getSetting('form_attributes') ?: [];
+      $form_attributes['class'][] = 'webform-form--full-width-actions';
+      $webform->setSetting('form_attributes', ['class' => array_values(array_unique($form_attributes['class']))]);
+    }
+
+    if ($removed > $before || $full_width) {
       $webform->save();
     }
   }
