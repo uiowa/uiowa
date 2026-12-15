@@ -113,7 +113,8 @@
                 "CVE-2026-13240": "paragraphs_library which is not in-use.",
                 "CVE-2026-13241": "paragraphs_library which is not in-use.",
                 "SA-CORE-2026-012": "Layout builder; mitigated by access.",
-                "SA-CORE-2026-010": "Image style derivatives; limited to file scheme configurations"
+                "SA-CORE-2026-010": "Image style derivatives; limited to file scheme configurations",
+                "PKSA-2q83-1815-s24b": "Temp ignore tcpdf, iio/libmergepdf pins ^6, needs ^7"
             }
         },
         "sort-packages": true,
@@ -475,6 +476,12 @@
         }
     },
     "scripts": {
+        "post-install-cmd": [
+            "rm -f docroot/core/install.php"
+        ],
+        "post-update-cmd": [
+            "rm -f docroot/core/install.php"
+        ],
         "post-drupal-scaffold-cmd": [
             "patch -p1 < patches/core_htaccess.patch",
             "patch -p1 < patches/development_services.patch"

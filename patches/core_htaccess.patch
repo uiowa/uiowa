@@ -36,10 +36,13 @@ index 5e1dd0c51..39d7d7bb5 100644
    <FilesMatch \.php$>
      # Do not allow PHP scripts to be cached unless they explicitly send cache
      # headers themselves. Otherwise all scripts would have to overwrite the
-@@ -66,6 +86,114 @@ AddType image/webp .webp
+@@ -66,6 +86,117 @@ AddType image/webp .webp
  <IfModule mod_rewrite.c>
    RewriteEngine on
  
++  # Block the installer and update.php. See SA-CORE-2026-017.
++  RewriteRule ^(core/)?(install|update)\.php(/|$) - [R=404,L]
++
 +  # Return a 403 for autodiscover requests.
 +  RewriteCond %{REQUEST_URI} /autodiscover/autodiscover.xml [NC]
 +  RewriteRule ^ - [F,L]
@@ -151,7 +154,7 @@ index 5e1dd0c51..39d7d7bb5 100644
    # Set "protossl" to "s" if we were accessed via https://.  This is used later
    # if you enable "www." stripping or enforcement, in order to ensure that
    # you don't bounce between http and https.
-@@ -190,6 +318,10 @@ AddType image/webp .webp
+@@ -190,6 +321,10 @@ AddType image/webp .webp
        # Force proxies to cache compressed & non-compressed css/js files separately.
        Header append Vary Accept-Encoding
      </FilesMatch>
@@ -162,7 +165,7 @@ index 5e1dd0c51..39d7d7bb5 100644
    </IfModule>
  </IfModule>
  
-@@ -205,4 +337,7 @@ AddType image/webp .webp
+@@ -205,4 +340,7 @@ AddType image/webp .webp
    Header always set X-Content-Type-Options nosniff
    # Disable Proxy header, since it's an attack vector.
    RequestHeader unset Proxy
