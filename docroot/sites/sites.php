@@ -8127,3 +8127,9 @@ $sites['sitesatkinson.uiowa.ddev.site'] = 'atkinson.sites.uiowa.edu';
 $sites['sitesatkinson.dev.drupal.uiowa.edu'] = 'atkinson.sites.uiowa.edu';
 $sites['sitesatkinson.stage.drupal.uiowa.edu'] = 'atkinson.sites.uiowa.edu';
 $sites['sitesatkinson.prod.drupal.uiowa.edu'] = 'atkinson.sites.uiowa.edu';
+
+// Directory aliases for libraries-documentation-sandbox.sites.uiowa.edu.
+$sites['siteslibraries-documentation-sandbox.uiowa.ddev.site'] = 'libraries-documentation-sandbox.sites.uiowa.edu';
+$sites['siteslibraries-documentation-sandbox.dev.drupal.uiowa.edu'] = 'libraries-documentation-sandbox.sites.uiowa.edu';
+$sites['siteslibraries-documentation-sandbox.stage.drupal.uiowa.edu'] = 'libraries-documentation-sandbox.sites.uiowa.edu';
+$sites['siteslibraries-documentation-sandbox.prod.drupal.uiowa.edu'] = 'libraries-documentation-sandbox.sites.uiowa.edu';
