@@ -7,6 +7,7 @@
 
 use Drupal\sitenow\Plugin\WebformHandler\EmailOverrideWebformHandler;
 use Drupal\Component\Utility\Html;
+use Drupal\Component\Utility\NestedArray;
 use Drupal\config_ignore\ConfigIgnoreConfig;
 use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Database\Query\SelectInterface;
@@ -28,6 +29,7 @@ use Drupal\menu_link_content\Form\MenuLinkContentForm;
 use Drupal\node\Entity\Node;
 use Drupal\node\NodeInterface;
 use Drupal\system\Entity\Menu;
+use Drupal\webform\Element\WebformActions as WebformActionsElement;
 
 /**
  * Implements hook_preprocess_HOOK().
@@ -561,6 +563,25 @@ function sitenow_form_alter(&$form, FormStateInterface $form_state, $form_id) {
         $form['properties']['element_attributes']['#access'] = FALSE;
         $form['properties']['label_attributes']['#access'] = FALSE;
 
+        // Remove access to the other places an element accepts classes,
+        // styles, or arbitrary attributes.
+        $attribute_paths = [
+          ['summary_attributes'],
+          ['title_attributes'],
+          ['horizontal_rule_attributes'],
+          ['display', 'format_attributes'],
+          ['file', 'button__attributes'],
+        ];
+        // Webform actions (submit, reset, draft, wizard and preview buttons).
+        foreach (WebformActionsElement::$buttons as $button) {
+          $attribute_paths[] = [$button . '_settings', $button . '__attributes'];
+        }
+        foreach ($attribute_paths as $path) {
+          if (NestedArray::keyExists($form['properties'], $path)) {
+            NestedArray::setValue($form['properties'], array_merge($path, ['#access']), FALSE);
+          }
+        }
+
         // Remove access to message close fields. Conflicts with BS alert close.
         $form['properties']['markup']['message_close']['#access'] = FALSE;
         $form['properties']['markup']['message_close_effect']['#access'] = FALSE;
@@ -578,6 +599,36 @@ function sitenow_form_alter(&$form, FormStateInterface $form_state, $form_id) {
 
       // Custom validation for webform components.
       $form['#validate'][] = '_sitenow_webform_validate';
+      break;
+
+    // Restrict attributes (classes, styles, arbitrary attributes) on
+    // per-webform settings forms for non-admins.
+    case 'webform_settings_form_form':
+    case 'webform_settings_submissions_form':
+    case 'webform_settings_confirmation_form':
+    case 'webform_settings_form':
+      if ($access->isForbidden()) {
+        // Form CSS classes stay available. Remove styles and custom
+        // attributes.
+        $form_class_path = ['form_settings', 'form_attributes_container', 'form_attributes'];
+        if (NestedArray::keyExists($form, $form_class_path)) {
+          NestedArray::setValue($form, array_merge($form_class_path, ['#style__access']), FALSE);
+          NestedArray::setValue($form, array_merge($form_class_path, ['#attributes__access']), FALSE);
+        }
+
+        $attribute_paths = [
+          ['preview_settings', 'preview_container', 'preview_attributes'],
+          ['access_denied', 'access_denied_container', 'access_denied_attributes'],
+          ['confirmation_attributes_container'],
+          ['back', 'back_container', 'confirmation_back_attributes_container'],
+          ['share_settings', 'share_page_body_attributes_container'],
+        ];
+        foreach ($attribute_paths as $path) {
+          if (NestedArray::keyExists($form, $path)) {
+            NestedArray::setValue($form, array_merge($path, ['#access']), FALSE);
+          }
+        }
+      }
       break;
 
     // Remove access to headline field in footer contact block.
