@@ -8133,3 +8133,9 @@ $sites['siteslibraries-documentation-sandbox.uiowa.ddev.site'] = 'libraries-docu
 $sites['siteslibraries-documentation-sandbox.dev.drupal.uiowa.edu'] = 'libraries-documentation-sandbox.sites.uiowa.edu';
 $sites['siteslibraries-documentation-sandbox.stage.drupal.uiowa.edu'] = 'libraries-documentation-sandbox.sites.uiowa.edu';
 $sites['siteslibraries-documentation-sandbox.prod.drupal.uiowa.edu'] = 'libraries-documentation-sandbox.sites.uiowa.edu';
+
+// Directory aliases for elabbadi.lab.uiowa.edu.
+$sites['labelabbadi.uiowa.ddev.site'] = 'elabbadi.lab.uiowa.edu';
+$sites['labelabbadi.dev.drupal.uiowa.edu'] = 'elabbadi.lab.uiowa.edu';
+$sites['labelabbadi.stage.drupal.uiowa.edu'] = 'elabbadi.lab.uiowa.edu';
+$sites['labelabbadi.prod.drupal.uiowa.edu'] = 'elabbadi.lab.uiowa.edu';
