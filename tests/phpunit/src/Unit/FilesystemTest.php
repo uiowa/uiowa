@@ -95,20 +95,23 @@ EOD;
   }
 
   /**
-   * Test global settings are as expected.
+   * Test that the installer and update.php paths are blocked.
+   *
+   * @see SA-CORE-2026-017
    */
-  public function testGlobalSettingsFile() {
-    $file = $this->root . '/sites/settings/global.settings.php';
+  public function testInstallPathsBlocked() {
+    $file = $this->root . '/.htaccess';
     $this->assertFileExists($file);
     $haystack = file_get_contents($file);
 
-    $needle = <<<EOD
-if (InstallerKernel::installationAttempted() && php_sapi_name() != 'cli') {
-  exit;
-}
-EOD;
-
+    $needle = 'RewriteRule ^(core/)?(install|update)\.php(/|$) - [R=404,L]';
     $this->assertStringContainsString($needle, $haystack);
+
+    $composer = json_decode(file_get_contents($this->root . '/../composer.json'), TRUE);
+
+    foreach (['post-install-cmd', 'post-update-cmd'] as $event) {
+      $this->assertContains('rm -f docroot/core/install.php', $composer['scripts'][$event]);
+    }
   }
 
   /**
