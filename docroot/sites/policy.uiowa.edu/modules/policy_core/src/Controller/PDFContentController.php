@@ -305,7 +305,7 @@ class PDFContentController extends ControllerBase implements ContainerInjectionI
       $total_time += $time;
       $total_memory += $memory;
 
-      $messenger->addStatus(t('PDF generation completed successfully. @time (@memory)', [
+      $messenger->addStatus(t('PDF generation completed successfully. Time: @time. Memory used: @memory.', [
         '@time' => round($total_time, 2) . ' seconds',
         '@memory' => round(($total_memory) / 1024 / 1024, 2) . ' MB',
       ]));
