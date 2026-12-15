@@ -8121,3 +8121,9 @@ $sites['labimrl.uiowa.ddev.site'] = 'imrl.lab.uiowa.edu';
 $sites['labimrl.dev.drupal.uiowa.edu'] = 'imrl.lab.uiowa.edu';
 $sites['labimrl.stage.drupal.uiowa.edu'] = 'imrl.lab.uiowa.edu';
 $sites['labimrl.prod.drupal.uiowa.edu'] = 'imrl.lab.uiowa.edu';
+
+// Directory aliases for atkinson.sites.uiowa.edu.
+$sites['sitesatkinson.uiowa.ddev.site'] = 'atkinson.sites.uiowa.edu';
+$sites['sitesatkinson.dev.drupal.uiowa.edu'] = 'atkinson.sites.uiowa.edu';
+$sites['sitesatkinson.stage.drupal.uiowa.edu'] = 'atkinson.sites.uiowa.edu';
+$sites['sitesatkinson.prod.drupal.uiowa.edu'] = 'atkinson.sites.uiowa.edu';

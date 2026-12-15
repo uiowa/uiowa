@@ -1,0 +1,16 @@
+project:
+  machine_name: sitesatkinson
+  human_name: atkinson.sites.uiowa.edu
+  local:
+    hostname: sitesatkinson.uiowa.ddev.site
+    protocol: https
+drush:
+  aliases:
+    local: self
+    remote: sitesatkinson.prod
+drupal:
+  db:
+    database: atkinson_sites_uiowa_edu
+uiowa:
+  requester: atkinson
+  site-name: atkinson
