@@ -86,6 +86,9 @@ AddType image/webp .webp
 <IfModule mod_rewrite.c>
   RewriteEngine on
 
+  # Block the installer and update.php. See SA-CORE-2026-017.
+  RewriteRule ^(core/)?(install|update)\.php(/|$) - [R=404,L]
+
   # Return a 403 for autodiscover requests.
   RewriteCond %{REQUEST_URI} /autodiscover/autodiscover.xml [NC]
   RewriteRule ^ - [F,L]
