@@ -34,6 +34,20 @@ class ActionsOverrideWebformElement extends WebformActions {
       '#return_value' => TRUE,
       '#weight' => -5,
     ];
+
+    // Only administrators can change the option. Webmasters see a notice when
+    // it has been set.
+    $access = \Drupal::service('uiowa_core.access_checker')->access(\Drupal::currentUser()->getAccount());
+    if ($access->isForbidden()) {
+      $checkbox = &$form['submit_settings']['submit__full_width'];
+      if (!empty($form_state->get('element_properties')['submit__full_width'])) {
+        $checkbox['#disabled'] = TRUE;
+        $checkbox['#description'] = $this->t('The full-width submit button has been set for this form. Contact an administrator to change it.');
+      }
+      else {
+        $checkbox['#access'] = FALSE;
+      }
+    }
     return $form;
   }
 
