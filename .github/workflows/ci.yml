@@ -233,7 +233,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.0
+        image: public.ecr.aws/docker/library/mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: drupal_test
@@ -294,7 +294,7 @@ jobs:
       # Chrome must share the runner network so that its localhost can reach
       # the Drush test server at localhost:8080.
       - name: Start Selenium WebDriver
-        run: docker run --detach --rm --name selenium-chrome --network host --shm-size=2g selenium/standalone-chrome:4.49.0
+        run: docker run --detach --rm --name selenium-chrome --network host --shm-size=2g ghcr.io/seleniumhq/standalone-chrome:4.49.0
 
       - name: Setup test environment and web server
         run: scripts/ci/setup.sh
@@ -353,7 +353,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.0
+        image: public.ecr.aws/docker/library/mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: drupal_test

@@ -1,0 +1,16 @@
+project:
+  machine_name: siteslibraries-documentation-sandbox
+  human_name: libraries-documentation-sandbox.sites.uiowa.edu
+  local:
+    hostname: siteslibraries-documentation-sandbox.uiowa.ddev.site
+    protocol: https
+drush:
+  aliases:
+    local: self
+    remote: siteslibraries-documentation-sandbox.prod
+drupal:
+  db:
+    database: libraries_documentation_sandbox_sites_uiowa_edu
+uiowa:
+  requester: jjimenez
+  site-name: 'Libraries Documentation Sandbox'
