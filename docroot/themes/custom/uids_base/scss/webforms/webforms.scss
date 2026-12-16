@@ -114,6 +114,12 @@
   // --------------------------------
   // Details
   // --------------------------------
+  // Details in webforms are not wrapped in a .form-item, so apply same spacing.
+  details {
+    margin-top: var(--form-item-margin, 1em);
+    margin-bottom: var(--form-item-margin, 1em);
+  }
+
   .details-description {
     line-height: 1.6;
   }
