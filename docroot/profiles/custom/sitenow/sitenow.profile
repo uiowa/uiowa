@@ -5,6 +5,7 @@
  * Profile hooks for SiteNow.
  */
 
+use Drupal\sitenow\Plugin\WebformElement\ActionsOverrideWebformElement;
 use Drupal\sitenow\Plugin\WebformHandler\EmailOverrideWebformHandler;
 use Drupal\Component\Utility\Html;
 use Drupal\Component\Utility\NestedArray;
@@ -608,15 +609,8 @@ function sitenow_form_alter(&$form, FormStateInterface $form_state, $form_id) {
     case 'webform_settings_confirmation_form':
     case 'webform_settings_form':
       if ($access->isForbidden()) {
-        // Form CSS classes stay available. Remove styles and custom
-        // attributes.
-        $form_class_path = ['form_settings', 'form_attributes_container', 'form_attributes'];
-        if (NestedArray::keyExists($form, $form_class_path)) {
-          NestedArray::setValue($form, array_merge($form_class_path, ['#style__access']), FALSE);
-          NestedArray::setValue($form, array_merge($form_class_path, ['#attributes__access']), FALSE);
-        }
-
         $attribute_paths = [
+          ['form_settings', 'form_attributes_container'],
           ['preview_settings', 'preview_container', 'preview_attributes'],
           ['access_denied', 'access_denied_container', 'access_denied_attributes'],
           ['confirmation_attributes_container'],
@@ -1235,6 +1229,16 @@ function sitenow_webform_handler_info_alter(array &$handlers) {
   // Replace the default email handler to override what settings are allowed.
   if (isset($handlers['email'])) {
     $handlers['email']['class'] = EmailOverrideWebformHandler::class;
+  }
+}
+
+/**
+ * Implements hook_webform_element_info_alter().
+ */
+function sitenow_webform_element_info_alter(array &$elements) {
+  // Replace the actions element to offer a full-width submit button option.
+  if (isset($elements['webform_actions'])) {
+    $elements['webform_actions']['class'] = ActionsOverrideWebformElement::class;
   }
 }
 

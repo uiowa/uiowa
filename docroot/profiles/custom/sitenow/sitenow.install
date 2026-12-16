@@ -5200,9 +5200,9 @@ function sitenow_update_10048() {
   $logger = \Drupal::logger('sitenow');
   $removed = 0;
 
-  // Webform settings that non-admins can no longer set. Form attributes are
-  // handled separately because CSS classes are still allowed.
+  // Webform settings that non-admins can no longer set.
   $setting_keys = [
+    'form_attributes',
     'preview_attributes',
     'form_access_denied_attributes',
     'submission_access_denied_attributes',
@@ -5248,33 +5248,21 @@ function sitenow_update_10048() {
       $webform->setSetting($key, []);
     }
 
-    // Form attributes: keep CSS classes, remove styles and custom attributes.
-    $form_attributes = $webform->getSetting('form_attributes') ?: [];
-    $stale = array_diff_key($form_attributes, ['class' => TRUE]);
-    if ($stale) {
-      $remove($webform, 'setting', ['form_attributes' => $stale]);
-      $webform->setSetting('form_attributes', array_intersect_key($form_attributes, ['class' => TRUE]));
-    }
-
-    $full_width = FALSE;
     foreach ($webform->getElementsDecodedAndFlattened() as $key => $properties) {
       $stale = array_filter(array_intersect_key($properties, array_flip($element_keys)));
       if ($stale) {
         $remove($webform, "element $key", $stale);
-        $webform->setElementProperties($key, array_diff_key($properties, $stale));
+        $properties = array_diff_key($properties, $stale);
+        // Preserve full-width submit buttons with the supported option.
         $submit_style = str_replace(' ', '', $stale['#submit__attributes']['style'] ?? '');
-        $full_width = $full_width || str_contains($submit_style, 'width:100%');
+        if (str_contains($submit_style, 'width:100%')) {
+          $properties['#submit__full_width'] = TRUE;
+        }
+        $webform->setElementProperties($key, $properties);
       }
     }
 
-    // Preserve full-width submit buttons with the supported form class.
-    if ($full_width) {
-      $form_attributes = $webform->getSetting('form_attributes') ?: [];
-      $form_attributes['class'][] = 'webform-form--full-width-actions';
-      $webform->setSetting('form_attributes', ['class' => array_values(array_unique($form_attributes['class']))]);
-    }
-
-    if ($removed > $before || $full_width) {
+    if ($removed > $before) {
       $webform->save();
     }
   }
