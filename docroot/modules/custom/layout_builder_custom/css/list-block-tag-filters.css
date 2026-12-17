@@ -1,0 +1,32 @@
+/**
+ * @file
+ * Visitor tag filter dropdowns on list blocks.
+ *
+ * The dropdown look comes from uids_base "form__details--multi-select"
+ * styles. These rules size and align the dropdowns in an inline filter row.
+ */
+
+.list-block-tag-filter {
+  flex: 1 1 12rem;
+  min-width: 12rem;
+}
+
+.form details.list-block-tag-filter summary {
+  /* Keep the label clear of the dropdown arrow. */
+  padding-right: 2.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 768px) {
+  /* Line up with labeled fields, whose inputs sit below their labels. */
+  .views-exposed-form.form .list-block-tag-filter {
+    margin-top: 3.1em;
+  }
+
+  /* With no labeled fields, line up the dropdowns and buttons at the top. */
+  .views-exposed-form.form:not(:has(.form--inline > .form-item:not(.list-block-tag-filter))) .list-block-tag-filter,
+  .views-exposed-form.form:not(:has(.form--inline > .form-item:not(.list-block-tag-filter))) .form-actions {
+    margin-top: 0;
+  }
+}
