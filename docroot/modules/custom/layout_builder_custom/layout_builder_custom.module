@@ -1423,6 +1423,92 @@ function layout_builder_custom_views_pre_render(ViewExecutable $view) {
 }
 
 /**
+ * Implements hook_form_FORM_ID_alter() for views_exposed_form.
+ *
+ * Renders list block visitor tag filters as checkboxes, and adds auto-apply
+ * when the block enables it. See ListBlock::addTagFilters().
+ */
+function layout_builder_custom_form_views_exposed_form_alter(&$form, FormStateInterface $form_state, $form_id) {
+  $view = $form_state->get('view');
+  if (!$view instanceof ViewExecutable || !$view->display_handler instanceof ListBlock) {
+    return;
+  }
+
+  $input = $view->getExposedInput();
+  $has_tag_filters = FALSE;
+  $has_checked = FALSE;
+  foreach ($view->display_handler->getHandlers('filter') as $id => $handler) {
+    if (empty($handler->options['list_block_checkboxes'])) {
+      continue;
+    }
+    $identifier = $handler->options['expose']['identifier'];
+    if (!isset($form[$identifier])) {
+      continue;
+    }
+    $has_tag_filters = TRUE;
+    $has_checked = $has_checked || !empty(array_filter((array) ($input[$identifier] ?? [])));
+
+    // Show the options as a checkbox dropdown: a details element containing
+    // checkboxes gets the "form__details--multi-select" styles. See
+    // uiowa_core_preprocess_details().
+    $label = $form['#info']["filter-$id"]['label'] ?? $form[$identifier]['#title'] ?? '';
+    $element = $form[$identifier];
+    $element['#type'] = 'checkboxes';
+    $element['#title'] = $label;
+    $element['#title_display'] = 'invisible';
+    unset($element['#multiple'], $element['#size']);
+
+    // The "_collapsible" suffix matches BEF, so uids_base_form_alter() treats
+    // this the same as BEF dropdowns on other views.
+    $wrapper = [
+      '#type' => 'details',
+      '#title' => $label,
+      // Size and space it like the other filters, as BEF does.
+      '#attributes' => ['class' => ['form-item', 'list-block-tag-filter']],
+      $identifier => $element,
+    ];
+
+    // Replace the element in place to keep its position in the form.
+    $keys = array_keys($form);
+    $position = array_search($identifier, $keys, TRUE);
+    $form = array_slice($form, 0, $position, TRUE)
+      + ["{$identifier}_collapsible" => $wrapper]
+      + array_slice($form, $position + 1, NULL, TRUE);
+  }
+
+  if ($has_tag_filters) {
+    $form['#attached']['library'][] = 'layout_builder_custom/list-block-tag-filters';
+
+    // Clears the tag filters and re-applies. See list-block-tag-filters.js.
+    // Not a submit button, so Views AJAX doesn't submit it with the current
+    // values first.
+    $form['actions']['reset_tags'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'input',
+      '#attributes' => [
+        'type' => 'button',
+        'value' => t('Reset'),
+        // Matches the reset button styles in uids_base views.scss.
+        'id' => 'edit-reset-tags',
+        'class' => ['button'],
+        'data-list-block-tag-filter-reset' => '',
+      ],
+      '#access' => $has_checked,
+      '#weight' => 10,
+    ];
+  }
+
+  $block_config = $view->display_handler->getOption('block_config') ?? [];
+  if (!empty($block_config['tag_filters']['auto_apply']) && !empty($block_config['tag_filters']['groups'])) {
+    $form['#attributes']['data-bef-auto-submit-full-form'] = '';
+    $form['#attributes']['data-bef-auto-submit-delay'] = 500;
+    $form['#attributes']['data-bef-auto-submit-minimum-length'] = 3;
+    $form['actions']['submit']['#attributes']['data-bef-auto-submit-click'] = '';
+    $form['#attached']['library'][] = 'better_exposed_filters/auto_submit';
+  }
+}
+
+/**
  * Ajax callback for unique_id field.
  *
  * @param array $form

@@ -2,6 +2,7 @@
 
 namespace Drupal\layout_builder_custom\Plugin\Display;
 
+use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Entity\Element\EntityAutocomplete;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Form\SubformState;
@@ -22,6 +23,16 @@ use Drupal\views\Plugin\Block\ViewsBlock;
 class ListBlock extends CoreBlock {
 
   /**
+   * Maximum number of visitor tag filters per block.
+   */
+  const MAX_TAG_FILTERS = 5;
+
+  /**
+   * The view filter that visitor tag filters are cloned from.
+   */
+  const TAG_FILTER_BASE = 'field_tags_target_id';
+
+  /**
    * {@inheritdoc}
    */
   public function optionsSummary(&$categories, &$options) {
@@ -40,6 +51,8 @@ class ListBlock extends CoreBlock {
       'configure_sorts' => $this->t('Configure sorts'),
       // Add configure_filters_custom option summary.
       'configure_filters_custom' => $this->t('Customize filters in block'),
+      // Add tag_filters option summary.
+      'tag_filters' => $this->t('Visitor tag filters'),
       // Add use_more option summary.
       'use_more' => $this->t('Display more link'),
       // Add general_help_text field.
@@ -74,6 +87,11 @@ class ListBlock extends CoreBlock {
 
     // Add configure filters in block option.
     $form['allow']['#options']['configure_filters_custom'] = $this->t('Customize filters in block');
+    // Let editors add tag filters for visitors, when the view has a tag filter
+    // to clone.
+    if ($this->getTagFilterBase()) {
+      $form['allow']['#options']['tag_filters'] = $this->t('Visitor tag filters');
+    }
     // Add use_more option to allow displaying a link.
     $form['allow']['#options']['use_more'] = $this->t('Display more link');
 
@@ -209,6 +227,10 @@ class ListBlock extends CoreBlock {
     if (!empty($allow_settings['configure_filters'])) {
       $form['exposed']['#title'] = $this->t('Filters');
       $form['exposed']['#weight'] = 10;
+    }
+
+    if (!empty($allow_settings['tag_filters']) && ($tag_base = $this->getTagFilterBase())) {
+      $form['override']['tag_filters'] = $this->buildTagFiltersElement($block_configuration['tag_filters'] ?? [], $tag_base['vid'] ?? 'tags');
     }
 
     // Add exposed filters to be customized in the block.
@@ -466,6 +488,21 @@ class ListBlock extends CoreBlock {
         $form_state->setErrorByName('override][items_per_page', $this->t('Items per page must be a positive integer between 1 and 50.'));
       }
     }
+
+    // Require a parent tag or specific tags for each visitor tag filter.
+    if ($form_state->hasValue(['override', 'tag_filters'])) {
+      $values = $form_state->getValue(['override', 'tag_filters']) ?? [];
+      $count = min((int) ($values['count'] ?? 0), static::MAX_TAG_FILTERS);
+      for ($delta = 0; $delta < $count; $delta++) {
+        $group = $values['groups'][$delta] ?? [];
+        if (!static::normalizeTagFilterGroups([$group])) {
+          $field = ($group['source'] ?? 'parent') === 'terms' ? 'terms' : 'parent';
+          $form_state->setErrorByName("override][tag_filters][groups][$delta][$field", $this->t('Filter @number needs a parent tag or at least one tag.', [
+            '@number' => $delta + 1,
+          ]));
+        }
+      }
+    }
   }
 
   /**
@@ -528,6 +565,17 @@ class ListBlock extends CoreBlock {
       ]))) {
         $block->setConfigurationValue('fields', $fields);
       }
+    }
+
+    // Save visitor tag filters.
+    if (!empty($allow_settings['tag_filters']) && $form_state->hasValue(['override', 'tag_filters'])) {
+      $values = $form_state->getValue(['override', 'tag_filters']) ?? [];
+      $count = min((int) ($values['count'] ?? 0), static::MAX_TAG_FILTERS);
+      $groups = array_slice($values['groups'] ?? [], 0, $count);
+      $block->setConfigurationValue('tag_filters', [
+        'groups' => static::normalizeTagFilterGroups($groups),
+        'auto_apply' => !empty($values['auto_apply']),
+      ]);
     }
 
     // Save "Filter in block" settings to block configuration.
@@ -632,6 +680,13 @@ class ListBlock extends CoreBlock {
       }
     }
 
+    // Add visitor tag filters. This runs on AJAX requests too, because core's
+    // Block::preparePreview() rebuilds the block from its stored configuration
+    // and calls preBlockBuild() again.
+    if (!empty($allow_settings['tag_filters']) && !empty($config['tag_filters']['groups'])) {
+      $this->addTagFilters($config['tag_filters']['groups']);
+    }
+
     // Set view filter based on "Filter" setting.
     if (!empty($allow_settings['configure_filters_custom'])) {
       $exposed_filter_values = !empty($config['exposed_filter_values']) ? $config['exposed_filter_values'] : [];
@@ -704,6 +759,296 @@ class ListBlock extends CoreBlock {
       return parent::displaysExposed();
     }
     return FALSE;
+  }
+
+  /**
+   * Gets the view filter that visitor tag filters are cloned from.
+   *
+   * @return array|null
+   *   The filter options, or NULL if the view has no taxonomy term filter to
+   *   clone.
+   */
+  protected function getTagFilterBase(): ?array {
+    $filter = $this->getOption('filters')[static::TAG_FILTER_BASE] ?? NULL;
+    if (!$filter || ($filter['plugin_id'] ?? '') !== 'taxonomy_index_tid') {
+      return NULL;
+    }
+    return $filter;
+  }
+
+  /**
+   * Builds the block form element for visitor tag filters.
+   *
+   * @param array $config
+   *   The block's tag_filters configuration.
+   * @param string $vid
+   *   The vocabulary that tags are chosen from.
+   *
+   * @return array
+   *   The form element.
+   */
+  protected function buildTagFiltersElement(array $config, string $vid): array {
+    $groups = static::normalizeTagFilterGroups($config['groups'] ?? []);
+    $term_storage = \Drupal::entityTypeManager()->getStorage('taxonomy_term');
+    $count_selector = ':input[name="settings[override][tag_filters][count]"]';
+
+    $element = [
+      '#type' => 'details',
+      '#title' => $this->t('Visitor filters'),
+      '#description' => $this->t('Let visitors narrow this list by tag. Each filter shows its tags as checkboxes. Results match any checked tag within a filter, and must match every filter that has a checked tag.'),
+      '#open' => !empty($groups),
+      '#tree' => TRUE,
+    ];
+
+    $element['count'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Number of filters'),
+      '#options' => [0 => $this->t('None')] + array_combine(range(1, static::MAX_TAG_FILTERS), range(1, static::MAX_TAG_FILTERS)),
+      '#default_value' => count($groups),
+    ];
+
+    for ($delta = 0; $delta < static::MAX_TAG_FILTERS; $delta++) {
+      $group = $groups[$delta] ?? [];
+      $source = isset($group['terms']) ? 'terms' : 'parent';
+      $source_selector = ':input[name="settings[override][tag_filters][groups][' . $delta . '][source]"]';
+
+      // Show this filter when the count is greater than its position.
+      $visible = [];
+      for ($n = $delta + 1; $n <= static::MAX_TAG_FILTERS; $n++) {
+        if ($visible) {
+          $visible[] = 'or';
+        }
+        $visible[] = [$count_selector => ['value' => (string) $n]];
+      }
+
+      $element['groups'][$delta] = [
+        '#type' => 'fieldset',
+        '#title' => $this->t('Filter @number', ['@number' => $delta + 1]),
+        '#states' => ['visible' => $visible],
+      ];
+      $element['groups'][$delta]['source'] = [
+        '#type' => 'radios',
+        '#title' => $this->t('Options'),
+        '#options' => [
+          'parent' => $this->t('Child tags of a parent tag'),
+          'terms' => $this->t('Specific tags'),
+        ],
+        '#default_value' => $source,
+      ];
+      $element['groups'][$delta]['parent'] = [
+        '#type' => 'entity_autocomplete',
+        '#title' => $this->t('Parent tag'),
+        '#description' => $this->t('Visitors choose from the published tags directly under this one. New child tags appear automatically.'),
+        '#target_type' => 'taxonomy_term',
+        '#selection_settings' => ['target_bundles' => [$vid => $vid]],
+        '#default_value' => isset($group['parent']) ? $term_storage->load($group['parent']) : NULL,
+        '#states' => ['visible' => [$source_selector => ['value' => 'parent']]],
+      ];
+      $element['groups'][$delta]['terms'] = [
+        '#type' => 'entity_autocomplete',
+        '#title' => $this->t('Tags'),
+        '#description' => $this->t('Separate multiple tags with commas.'),
+        '#target_type' => 'taxonomy_term',
+        '#selection_settings' => ['target_bundles' => [$vid => $vid]],
+        '#tags' => TRUE,
+        '#maxlength' => 1024,
+        '#default_value' => isset($group['terms']) ? $term_storage->loadMultiple($group['terms']) : NULL,
+        '#states' => ['visible' => [$source_selector => ['value' => 'terms']]],
+      ];
+      $element['groups'][$delta]['label'] = [
+        '#type' => 'textfield',
+        '#title' => $this->t('Label'),
+        '#description' => $this->t('Leave blank to use the parent tag\'s name, or "Tags" for specific tags.'),
+        '#default_value' => $group['label'] ?? '',
+        '#maxlength' => 128,
+      ];
+    }
+
+    $element['auto_apply'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Apply filters automatically'),
+      '#description' => $this->t('Update results as soon as a visitor changes a filter, without clicking Apply.'),
+      '#default_value' => !empty($config['auto_apply']),
+      '#states' => ['invisible' => [$count_selector => ['value' => '0']]],
+    ];
+
+    return $element;
+  }
+
+  /**
+   * Normalizes visitor tag filter groups from form values or configuration.
+   *
+   * @param array $groups
+   *   Groups as submitted by the block form, or as stored in configuration.
+   *
+   * @return array
+   *   Up to MAX_TAG_FILTERS groups, each either ['parent' => tid,
+   *   'label' => string] or ['terms' => [tid, ...], 'label' => string].
+   *   Groups with no parent or terms are dropped.
+   */
+  public static function normalizeTagFilterGroups(array $groups): array {
+    $normalized = [];
+    foreach ($groups as $group) {
+      if (!is_array($group)) {
+        continue;
+      }
+      $label = trim((string) ($group['label'] ?? ''));
+      $source = $group['source'] ?? (isset($group['terms']) ? 'terms' : 'parent');
+
+      if ($source === 'terms') {
+        $terms = static::extractTermIds($group['terms'] ?? []);
+        if ($terms) {
+          $normalized[] = ['terms' => $terms, 'label' => $label];
+        }
+      }
+      elseif ($parent = static::extractTermIds($group['parent'] ?? [])[0] ?? NULL) {
+        $normalized[] = ['parent' => $parent, 'label' => $label];
+      }
+
+      if (count($normalized) === static::MAX_TAG_FILTERS) {
+        break;
+      }
+    }
+    return $normalized;
+  }
+
+  /**
+   * Extracts unique term IDs from autocomplete values or a list of IDs.
+   *
+   * @param mixed $value
+   *   A term ID, a list of term IDs, or entity autocomplete values.
+   *
+   * @return int[]
+   *   The term IDs, in their original order.
+   */
+  protected static function extractTermIds($value): array {
+    $ids = [];
+    foreach ((array) $value as $item) {
+      $id = is_array($item) ? ($item['target_id'] ?? NULL) : $item;
+      if (is_numeric($id) && (int) $id > 0) {
+        $ids[(int) $id] = (int) $id;
+      }
+    }
+    return array_values($ids);
+  }
+
+  /**
+   * Adds visitor tag filter handlers built from block configuration.
+   *
+   * Handlers are added straight into the display's handler cache, because
+   * ViewExecutable::addHandler() only updates options and the cache may
+   * already be built by this point.
+   *
+   * @param array $groups
+   *   The tag filter groups, as stored in block configuration.
+   */
+  protected function addTagFilters(array $groups): void {
+    $base = $this->getTagFilterBase();
+    if (!$base) {
+      return;
+    }
+    $vid = $base['vid'] ?? 'tags';
+
+    // Pick up renamed, new or re-parented tags without a cache clear.
+    $this->view->element['#cache']['tags'][] = 'taxonomy_term_list:' . $vid;
+
+    $filters = $this->getOption('filters');
+    $handlers = &$this->getHandlers('filter');
+    $manager = \Drupal::service('plugin.manager.views.filter');
+
+    foreach (static::normalizeTagFilterGroups($groups) as $delta => $group) {
+      if (isset($group['parent'])) {
+        [$parent_label, $terms] = $this->loadChildTerms($group['parent'], $vid);
+        $label = $group['label'] !== '' ? $group['label'] : $parent_label;
+      }
+      else {
+        $terms = $group['terms'];
+        $label = $group['label'];
+      }
+      if (!$terms) {
+        continue;
+      }
+
+      $id = "tag_filter_$delta";
+      $info = static::buildTagFilterOptions($base, $delta, $terms, $label !== '' ? $label : (string) $this->t('Tags'));
+      $handler = $manager->getHandler($info);
+      $handler->init($this->view, $this, $info);
+      // init() drops options the plugin doesn't define, so set these after.
+      // ctools_views hides exposed widgets without value_exposed_to_user.
+      $handler->options['value_exposed_to_user'] = TRUE;
+      // See layout_builder_custom_form_views_exposed_form_alter().
+      $handler->options['list_block_checkboxes'] = TRUE;
+      $handlers[$id] = $handler;
+      $filters[$id] = $info;
+    }
+
+    $this->setOption('filters', $filters);
+  }
+
+  /**
+   * Builds options for one visitor tag filter handler.
+   *
+   * @param array $base
+   *   The options of the view filter to clone.
+   * @param int $delta
+   *   The filter's position in the block.
+   * @param int[] $terms
+   *   The term IDs visitors can choose from.
+   * @param string $label
+   *   The label shown to visitors.
+   *
+   * @return array
+   *   The filter handler options.
+   */
+  public static function buildTagFilterOptions(array $base, int $delta, array $terms, string $label): array {
+    $info = NestedArray::mergeDeep($base, [
+      'id' => "tag_filter_$delta",
+      'exposed' => TRUE,
+      'operator' => 'or',
+      'type' => 'select',
+      'expose' => [
+        'identifier' => "tags_$delta",
+        'operator_id' => "tags_{$delta}_op",
+        'label' => $label,
+        'multiple' => TRUE,
+        'required' => FALSE,
+        // Limit the options to the selected terms.
+        'reduce' => TRUE,
+        'use_operator' => FALSE,
+        'remember' => FALSE,
+      ],
+    ]);
+    // mergeDeep() would combine the value arrays; the term list must replace.
+    $info['value'] = array_combine($terms, $terms);
+    return $info;
+  }
+
+  /**
+   * Loads a parent term's label and its published, viewable direct children.
+   *
+   * @param int $parent
+   *   The parent term ID.
+   * @param string $vid
+   *   The vocabulary ID.
+   *
+   * @return array
+   *   A two-item array: the parent's label (or '' if it can't be loaded) and
+   *   a list of child term IDs, ordered by weight then name.
+   */
+  protected function loadChildTerms(int $parent, string $vid): array {
+    $storage = \Drupal::entityTypeManager()->getStorage('taxonomy_term');
+    $parent_term = $storage->load($parent);
+    if (!$parent_term || $parent_term->bundle() !== $vid || !$parent_term->access('view')) {
+      return ['', []];
+    }
+
+    $children = [];
+    foreach ($storage->loadTree($vid, $parent, 1, TRUE) as $child) {
+      if ($child->isPublished() && $child->access('view')) {
+        $children[] = (int) $child->id();
+      }
+    }
+    return [$parent_term->label(), $children];
   }
 
   /**
