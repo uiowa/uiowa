@@ -11,6 +11,7 @@ use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -98,6 +99,23 @@ class ApiClientBaseTest extends UnitTestCase {
 
     $this->assertFalse($client->request('GET', 'events'));
     $this->assertNull($client->lastResponse());
+  }
+
+  /**
+   * A successful response with an empty body returns [] rather than FALSE.
+   *
+   * Callers treat FALSE as a failed request (for example ThankYouForm reads
+   * `=== FALSE` as a failed submission), so an empty 2xx body must not be
+   * reported as a JSON parse failure.
+   *
+   * @covers ::request
+   */
+  public function testEmptyJsonBody(): void {
+    $client = $this->getApiClient([
+      new Response(200, [], ''),
+    ]);
+
+    $this->assertSame([], $client->request('GET', 'events'));
   }
 
 }

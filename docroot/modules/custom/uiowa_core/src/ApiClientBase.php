@@ -7,7 +7,6 @@ use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use GuzzleHttp\ClientInterface;
-use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
@@ -115,11 +114,6 @@ abstract class ApiClientBase implements ApiClientInterface {
 
       return FALSE;
     }
-    catch (ClientException $e) {
-      $this->logRequestException($endpoint, $e);
-
-      return FALSE;
-    }
     catch (RequestException $e) {
       $this->logRequestException($endpoint, $e);
 
@@ -149,14 +143,23 @@ abstract class ApiClientBase implements ApiClientInterface {
 
     switch ($application) {
       case 'json':
-        $data = json_decode($body);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-          $this->logger->error('Unable to parse the JSON response from @endpoint: @error', [
-            '@endpoint' => $endpoint,
-            '@error' => json_last_error_msg(),
-          ]);
+        if ($body === '') {
+          // A successful request may return an empty body (for example a
+          // 201/204 response without content). Treat it as no data rather
+          // than a JSON parse failure, so callers do not mistake it for a
+          // failed request.
+          $data = [];
+        }
+        else {
+          $data = json_decode($body);
+          if (json_last_error() !== JSON_ERROR_NONE) {
+            $this->logger->error('Unable to parse the JSON response from @endpoint: @error', [
+              '@endpoint' => $endpoint,
+              '@error' => json_last_error_msg(),
+            ]);
 
-          return FALSE;
+            return FALSE;
+          }
         }
         break;
 
