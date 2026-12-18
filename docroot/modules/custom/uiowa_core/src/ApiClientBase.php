@@ -87,6 +87,10 @@ abstract class ApiClientBase implements ApiClientInterface {
    * {@inheritdoc}
    */
   public function request(string $method, string $endpoint, array $options = [], $application = 'json') {
+    // Clear the previous response so a failed request cannot leave a stale
+    // response behind for callers of lastResponse().
+    $this->lastResponse = NULL;
+
     // Encode any special characters and trim duplicate slash.
     if (!str_starts_with($endpoint, $this->basePath())) {
       $endpoint = UrlHelper::encodePath(ltrim($endpoint, '/'));
@@ -112,20 +116,12 @@ abstract class ApiClientBase implements ApiClientInterface {
       return FALSE;
     }
     catch (ClientException $e) {
-      $this->logger->error('Error encountered getting data from @endpoint: @code @error', [
-        '@endpoint' => $endpoint,
-        '@code' => $e->getCode(),
-        '@error' => $e->getResponse()->getBody()->getContents(),
-      ]);
+      $this->logRequestException($endpoint, $e);
 
       return FALSE;
     }
     catch (RequestException $e) {
-      $this->logger->error('Error encountered getting data from @endpoint: @code @error', [
-        '@endpoint' => $endpoint,
-        '@code' => $e->getCode(),
-        '@error' => $e->getResponse()->getBody()->getContents(),
-      ]);
+      $this->logRequestException($endpoint, $e);
 
       return FALSE;
     }
@@ -139,9 +135,29 @@ abstract class ApiClientBase implements ApiClientInterface {
       return FALSE;
     }
 
+    try {
+      $body = (string) $this->lastResponse->getBody()->getContents();
+    }
+    catch (\Throwable $e) {
+      $this->logger->error('Unable to read the response body from @endpoint: @error', [
+        '@endpoint' => $endpoint,
+        '@error' => $e->getMessage(),
+      ]);
+
+      return FALSE;
+    }
+
     switch ($application) {
       case 'json':
-        $data = json_decode($this->lastResponse->getBody()->getContents());
+        $data = json_decode($body);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+          $this->logger->error('Unable to parse the JSON response from @endpoint: @error', [
+            '@endpoint' => $endpoint,
+            '@error' => json_last_error_msg(),
+          ]);
+
+          return FALSE;
+        }
         break;
 
       case 'xml':
@@ -151,7 +167,14 @@ abstract class ApiClientBase implements ApiClientInterface {
         // we encode to force unique names, then decode to
         // convert to an array. Based on
         // https://hakre.wordpress.com/2013/07/09/simplexml-and-json-encode-in-php-part-i/
-        $xml = simplexml_load_string($this->lastResponse->getBody()->getContents());
+        $xml = simplexml_load_string($body, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOWARNING | LIBXML_NOERROR);
+        if ($xml === FALSE) {
+          $this->logger->error('Unable to parse the XML response from @endpoint.', [
+            '@endpoint' => $endpoint,
+          ]);
+
+          return FALSE;
+        }
         $data = json_decode(
           json_encode($xml),
           TRUE
@@ -171,6 +194,48 @@ abstract class ApiClientBase implements ApiClientInterface {
     ]);
 
     return $data;
+  }
+
+  /**
+   * Logs a request exception that may not have a response attached.
+   *
+   * @param string $endpoint
+   *   The endpoint requested.
+   * @param \GuzzleHttp\Exception\RequestException $e
+   *   The request exception.
+   */
+  protected function logRequestException(string $endpoint, RequestException $e): void {
+    $this->logger->error('Error encountered getting data from @endpoint: @code @error', [
+      '@endpoint' => $endpoint,
+      '@code' => $e->getCode(),
+      '@error' => $this->exceptionDetail($e),
+    ]);
+  }
+
+  /**
+   * Returns the response body of an exception, or its message if absent.
+   *
+   * A cURL-level failure (for example an incomplete response) can throw a
+   * RequestException with no response object attached.
+   *
+   * @param \GuzzleHttp\Exception\RequestException $e
+   *   The request exception.
+   *
+   * @return string
+   *   The error detail.
+   */
+  protected function exceptionDetail(RequestException $e): string {
+    $response = $e->getResponse();
+    if ($response === NULL) {
+      return $e->getMessage();
+    }
+    try {
+      $body = (string) $response->getBody()->getContents();
+    }
+    catch (\Throwable) {
+      return $e->getMessage();
+    }
+    return $body !== '' ? $body : $e->getMessage();
   }
 
   /**
