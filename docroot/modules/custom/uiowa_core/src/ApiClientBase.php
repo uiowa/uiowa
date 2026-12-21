@@ -164,6 +164,12 @@ abstract class ApiClientBase implements ApiClientInterface {
         break;
 
       case 'xml':
+        if ($body === '') {
+          // Mirror the JSON branch: an empty body carries no data rather
+          // than being a parse failure.
+          $data = [];
+          break;
+        }
         // Quick and dirty way to use the XML and JSON parsers
         // to convert from XML to an associative PHP array. XML
         // allows non-unique names in children unlike JSON, so

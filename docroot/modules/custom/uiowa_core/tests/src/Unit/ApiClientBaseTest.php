@@ -118,4 +118,55 @@ class ApiClientBaseTest extends UnitTestCase {
     $this->assertSame([], $client->request('GET', 'events'));
   }
 
+  /**
+   * A malformed JSON body returns FALSE and logs one error.
+   *
+   * @covers ::request
+   */
+  public function testInvalidJsonBody(): void {
+    $client = $this->getApiClient([
+      new Response(200, [], '{not json'),
+    ]);
+    $this->logger->expects($this->once())
+      ->method('error')
+      ->with($this->stringContains('@endpoint'));
+
+    $this->assertFalse($client->request('GET', 'events'));
+  }
+
+  /**
+   * A malformed XML body returns FALSE and logs one error.
+   *
+   * @covers ::request
+   */
+  public function testInvalidXmlBody(): void {
+    $client = $this->getApiClient([
+      new Response(200, [], '<not-xml'),
+    ]);
+    $this->logger->expects($this->once())
+      ->method('error')
+      ->with($this->stringContains('@endpoint'));
+
+    $this->assertFalse($client->request('GET', 'events', [], 'xml'));
+  }
+
+  /**
+   * A successful response with an empty XML body returns [] rather than FALSE.
+   *
+   * The JSON branch already treats an empty body as no data; the XML branch
+   * must behave the same way so callers do not read an empty response as a
+   * failed request.
+   *
+   * @covers ::request
+   */
+  public function testEmptyXmlBody(): void {
+    $client = $this->getApiClient([
+      new Response(200, [], ''),
+    ]);
+    $this->logger->expects($this->never())
+      ->method('error');
+
+    $this->assertSame([], $client->request('GET', 'events', [], 'xml'));
+  }
+
 }
