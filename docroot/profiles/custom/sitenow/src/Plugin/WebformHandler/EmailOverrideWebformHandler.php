@@ -6,7 +6,7 @@ use Drupal\webform\Plugin\WebformHandler\EmailWebformHandler;
 use Drupal\Core\Form\FormStateInterface;
 
 /**
- * Overrides the default email handler to restrict access to attachments.
+ * Overrides the default email handler to restrict access to certain settings.
  *
  * @WebformHandler(
  *   id = "email",
@@ -36,6 +36,11 @@ class EmailOverrideWebformHandler extends EmailWebformHandler {
     // Restrict access to attachments as they can cause runaway resource issues.
     if (isset($form['attachments']) && $access->isForbidden()) {
       $form['attachments']['#access'] = FALSE;
+    }
+
+    // Restrict the theme used to render the email.
+    if (isset($form['additional']['theme_name']) && $access->isForbidden()) {
+      $form['additional']['theme_name']['#access'] = FALSE;
     }
     return $form;
   }

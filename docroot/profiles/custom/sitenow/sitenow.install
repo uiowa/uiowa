@@ -30,6 +30,7 @@ use Drupal\paragraphs\Entity\Paragraph;
 use Drupal\paragraphs\ParagraphInterface;
 use Drupal\uiowa_core\Entity\Card;
 use Drupal\uiowa_core\Entity\Event;
+use Drupal\webform\Entity\Webform;
 
 /**
  * Helper function to update all blocks of a type.
@@ -5190,4 +5191,81 @@ function sitenow_update_10047() {
     '@count' => count($old_ids),
     '@purged' => $purged,
   ]);
+}
+
+/**
+ * Remove webform CSS and attribute values that are now restricted.
+ */
+function sitenow_update_10048() {
+  $logger = \Drupal::logger('sitenow');
+  $removed = 0;
+
+  // Webform settings that non-admins can no longer set.
+  $setting_keys = [
+    'form_attributes',
+    'preview_attributes',
+    'form_access_denied_attributes',
+    'submission_access_denied_attributes',
+    'confirmation_attributes',
+    'confirmation_back_attributes',
+    'share_page_body_attributes',
+  ];
+
+  // Element properties that non-admins can no longer set.
+  $element_keys = [
+    '#summary_attributes',
+    '#title_attributes',
+    '#format_attributes',
+    '#button__attributes',
+    '#submit__attributes',
+    '#reset__attributes',
+    '#delete__attributes',
+    '#draft__attributes',
+    '#wizard_prev__attributes',
+    '#wizard_next__attributes',
+    '#preview_prev__attributes',
+    '#preview_next__attributes',
+    '#update__attributes',
+  ];
+
+  $remove = function (Webform $webform, string $where, array $values) use ($logger, &$removed) {
+    foreach ($values as $key => $value) {
+      $logger->notice('Removed webform @webform @where @key: @value', [
+        '@webform' => $webform->id(),
+        '@where' => $where,
+        '@key' => $key,
+        '@value' => json_encode($value),
+      ]);
+      $removed++;
+    }
+  };
+
+  foreach (Webform::loadMultiple() as $webform) {
+    $settings = array_filter(array_intersect_key($webform->getSettings(), array_flip($setting_keys)));
+    $before = $removed;
+    $remove($webform, 'setting', $settings);
+    foreach (array_keys($settings) as $key) {
+      $webform->setSetting($key, []);
+    }
+
+    foreach ($webform->getElementsDecodedAndFlattened() as $key => $properties) {
+      $stale = array_filter(array_intersect_key($properties, array_flip($element_keys)));
+      if ($stale) {
+        $remove($webform, "element $key", $stale);
+        $properties = array_diff_key($properties, $stale);
+        // Preserve full-width submit buttons with the supported option.
+        $submit_style = str_replace(' ', '', $stale['#submit__attributes']['style'] ?? '');
+        if (str_contains($submit_style, 'width:100%')) {
+          $properties['#submit__full_width'] = TRUE;
+        }
+        $webform->setElementProperties($key, $properties);
+      }
+    }
+
+    if ($removed > $before) {
+      $webform->save();
+    }
+  }
+
+  return t('Removed @count webform attribute value(s).', ['@count' => $removed]);
 }
