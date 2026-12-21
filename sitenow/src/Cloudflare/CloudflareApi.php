@@ -121,6 +121,85 @@ class CloudflareApi {
   }
 
   /**
+   * Find a list in an account by name.
+   *
+   * @param string $accountId
+   *   The account ID.
+   * @param string $name
+   *   The list name.
+   *
+   * @return array|null
+   *   The list, or NULL when there is none with that name.
+   */
+  public function findList(string $accountId, string $name): ?array {
+    foreach ($this->request('GET', "accounts/{$accountId}/rules/lists")['result'] as $list) {
+      if ($list['name'] === $name) {
+        return $list;
+      }
+    }
+    return NULL;
+  }
+
+  /**
+   * The hostnames in a hostname list.
+   *
+   * @param string $accountId
+   *   The account ID.
+   * @param string $listId
+   *   The list ID.
+   *
+   * @return string[]
+   *   The hostnames.
+   */
+  public function listHostnames(string $accountId, string $listId): array {
+    $hosts = [];
+    $cursor = NULL;
+
+    do {
+      $response = $this->request('GET', "accounts/{$accountId}/rules/lists/{$listId}/items", [
+        'query' => array_filter(['per_page' => 500, 'cursor' => $cursor]),
+      ]);
+      foreach ($response['result'] as $item) {
+        $hosts[] = $item['hostname']['url_hostname'];
+      }
+      $cursor = $response['result_info']['cursors']['after'] ?? NULL;
+    } while ($cursor && $response['result']);
+
+    return $hosts;
+  }
+
+  /**
+   * Replace every hostname in a hostname list, and wait for it to finish.
+   *
+   * @param string $accountId
+   *   The account ID.
+   * @param string $listId
+   *   The list ID.
+   * @param string[] $hosts
+   *   The hostnames the list should hold.
+   *
+   * @throws \RuntimeException
+   *   If the replacement fails or does not finish in time.
+   */
+  public function replaceHostnames(string $accountId, string $listId, array $hosts): void {
+    $items = array_map(fn($host) => ['hostname' => ['url_hostname' => $host]], array_values($hosts));
+    $operation = $this->request('PUT', "accounts/{$accountId}/rules/lists/{$listId}/items", ['json' => $items])['result']['operation_id'];
+
+    for ($attempt = 0; $attempt < 60; $attempt++) {
+      $result = $this->request('GET', "accounts/{$accountId}/rules/lists/bulk_operations/{$operation}")['result'];
+      if ($result['status'] === 'completed') {
+        return;
+      }
+      if ($result['status'] === 'failed') {
+        throw new \RuntimeException('Cloudflare could not update the list: ' . ($result['error'] ?? 'no reason given'));
+      }
+      sleep(2);
+    }
+
+    throw new \RuntimeException('Cloudflare did not finish updating the list within two minutes. Check it in the dashboard before running again.');
+  }
+
+  /**
    * Fetch every page of a list endpoint.
    *
    * @param string $path
