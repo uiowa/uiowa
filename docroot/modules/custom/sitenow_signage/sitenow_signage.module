@@ -1189,7 +1189,7 @@ function _sitenow_signage_get_filter_field_options(FieldStorageDefinitionInterfa
     case 'field_slide_mazevo_event_types':
       $event_types = \Drupal::service('sitenow_signage.mazevo_api_client')->getEventTypes();
       $enabled_types = [];
-      foreach ($event_types as $type) {
+      foreach (($event_types ?: []) as $type) {
         if (
           isset($type['id']) &&
           isset($type['description']) &&
