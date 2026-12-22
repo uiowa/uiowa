@@ -12,6 +12,16 @@ use GuzzleHttp\Exception\RequestException;
 class CloudflareApi {
 
   /**
+   * The list of every manifest hostname.
+   */
+  const SITENOW_LIST = 'sitenow_hosts';
+
+  /**
+   * The list of other hostnames that point at Acquia.
+   */
+  const OTHER_LIST = 'acquia_other_hosts';
+
+  /**
    * The HTTP client, authenticated against the Cloudflare API.
    */
   private Client $http;
@@ -59,6 +69,27 @@ class CloudflareApi {
 
     usort($matches, fn($a, $b) => strlen($b) <=> strlen($a));
     return $this->zones[$matches[0]];
+  }
+
+  /**
+   * Every A, AAAA and CNAME record in every zone the token can see.
+   *
+   * @return array
+   *   The records.
+   */
+  public function addressRecords(): array {
+    $this->zones ??= array_column($this->getAll('zones'), NULL, 'name');
+
+    $records = [];
+    foreach ($this->zones as $zone) {
+      foreach ($this->records($zone['id']) as $record) {
+        if (in_array($record['type'], ['A', 'AAAA', 'CNAME'], TRUE)) {
+          $records[] = $record;
+        }
+      }
+    }
+
+    return $records;
   }
 
   /**
@@ -121,23 +152,19 @@ class CloudflareApi {
   }
 
   /**
-   * Find a list in an account by name.
+   * The ID of a list in an account, found by name.
    *
-   * @param string $accountId
-   *   The account ID.
-   * @param string $name
-   *   The list name.
-   *
-   * @return array|null
-   *   The list, or NULL when there is none with that name.
+   * @throws \RuntimeException
+   *   If the account has no list with that name.
    */
-  public function findList(string $accountId, string $name): ?array {
+  private function listId(string $accountId, string $name): string {
     foreach ($this->request('GET', "accounts/{$accountId}/rules/lists")['result'] as $list) {
       if ($list['name'] === $name) {
-        return $list;
+        return $list['id'];
       }
     }
-    return NULL;
+
+    throw new \RuntimeException("No hostname list named {$name} in the account. Create it in the Cloudflare dashboard under Manage Account > Configurations > Lists.");
   }
 
   /**
@@ -145,13 +172,17 @@ class CloudflareApi {
    *
    * @param string $accountId
    *   The account ID.
-   * @param string $listId
-   *   The list ID.
+   * @param string $name
+   *   The list name.
    *
    * @return string[]
    *   The hostnames.
+   *
+   * @throws \RuntimeException
+   *   If the list does not exist.
    */
-  public function listHostnames(string $accountId, string $listId): array {
+  public function listHostnames(string $accountId, string $name): array {
+    $listId = $this->listId($accountId, $name);
     $hosts = [];
     $cursor = NULL;
 
@@ -173,15 +204,20 @@ class CloudflareApi {
    *
    * @param string $accountId
    *   The account ID.
-   * @param string $listId
-   *   The list ID.
+   * @param string $name
+   *   The list name.
    * @param string[] $hosts
    *   The hostnames the list should hold.
    *
    * @throws \RuntimeException
-   *   If the replacement fails or does not finish in time.
+   *   If there are no hostnames, which means something upstream went wrong, or
+   *   the list is missing, or the replacement fails or does not finish in time.
    */
-  public function replaceHostnames(string $accountId, string $listId, array $hosts): void {
+  public function setHostnames(string $accountId, string $name, array $hosts): void {
+    if (!$hosts) {
+      throw new \RuntimeException("Refusing to empty {$name}.");
+    }
+    $listId = $this->listId($accountId, $name);
     $items = array_map(fn($host) => ['hostname' => ['url_hostname' => $host]], array_values($hosts));
     $operation = $this->request('PUT', "accounts/{$accountId}/rules/lists/{$listId}/items", ['json' => $items])['result']['operation_id'];
 

@@ -3,6 +3,7 @@
 namespace SiteNow\Command;
 
 use SiteNow\Cloudflare\CloudflareApi;
+use SiteNow\Cloudflare\AcquiaHosts;
 use SiteNow\Config\Credentials;
 use SiteNow\Plan\Check;
 use SiteNow\Plan\CheckResult;
@@ -11,6 +12,7 @@ use SiteNow\Plan\CommonChecks;
 use SiteNow\Plan\Plan;
 use SiteNow\Plan\PlanTrait;
 use SiteNow\Traits\SiteNowCommandsTrait;
+use SiteNow\Traits\SyncsCloudflareLists;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -19,15 +21,16 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Keeps the Cloudflare list of SiteNow hostnames in step with the manifest.
+ * Keeps the Cloudflare hostname lists in step with the manifest and DNS.
  */
 #[AsCommand(
   name: 'cloudflare:hostnames',
-  description: 'Make the Cloudflare hostname list of SiteNow sites match the manifest.',
+  description: 'Set the sitenow_hosts list to the manifest and the acquia_other_hosts list to other hostnames that point at Acquia.',
 )]
 class CloudflareHostnamesCommand extends Command {
 
   use SiteNowCommandsTrait;
+  use SyncsCloudflareLists;
   use PlanTrait;
   use CommonChecks;
 
@@ -36,12 +39,14 @@ class CloudflareHostnamesCommand extends Command {
   const CHECK_CLOUDFLARE_ACCOUNT = 'has_cloudflare_account_id';
   const CHECK_MANIFEST_HOSTS = 'manifest_has_hosts';
   const CHECK_CLOUDFLARE_LISTS = 'cloudflare_lists_access';
-  const CHECK_LIST_EXISTS = 'list_exists';
 
   /**
-   * The Cloudflare list that holds every manifest hostname.
+   * Where the restore copy of acquia_other_hosts lives, from the repo root.
+   *
+   * One hostname per line, the format the Cloudflare dashboard imports. The
+   * manifest is the restore copy for sitenow_hosts.
    */
-  const LIST_NAME = 'sitenow_hosts';
+  const RESTORE_COPY = 'sitenow/cloudflare/acquia_other_hosts.csv';
 
   /**
    * Constructs the command.
@@ -74,11 +79,11 @@ class CloudflareHostnamesCommand extends Command {
       return Command::FAILURE;
     }
 
-    $plan = $this->decide();
+    $plan = $this->decide($io);
 
     if (!$plan->failed() && !$plan->steps()) {
       $this->renderPlan($io, $plan->title, $plan->summary, $plan->validation);
-      $io->writeln('The list already matches the manifest.');
+      $io->writeln('The lists already match the manifest and DNS.');
       return Command::SUCCESS;
     }
 
@@ -91,14 +96,17 @@ class CloudflareHostnamesCommand extends Command {
   /**
    * Produce the plan: validation, and on pass the steps to run.
    *
+   * @param \Symfony\Component\Console\Style\SymfonyStyle $io
+   *   The console output, for the DNS scan progress line.
+   *
    * @return \SiteNow\Plan\Plan
    *   The plan.
    */
-  private function decide(): Plan {
-    $title = 'cloudflare:hostnames ' . self::LIST_NAME;
+  private function decide(SymfonyStyle $io): Plan {
+    $title = 'cloudflare:hostnames';
     $token = $this->credentials()->cloudflareToken();
     $account = $this->credentials()->cloudflareAccountId();
-    $wanted = $this->manifestHosts();
+    $manifest = $this->manifestHosts();
 
     $validation = $this->runChecks([
       $this->checkHostShell(),
@@ -108,88 +116,78 @@ class CloudflareHostnamesCommand extends Command {
       new Check(self::CHECK_CLOUDFLARE_ACCOUNT, fn(): CheckResult => $account
         ? CheckResult::pass()
         : CheckResult::fail('Cloudflare account ID not found. Set cloudflare.account_id in ' . Credentials::defaultPath() . '.')),
-      new Check(self::CHECK_MANIFEST_HOSTS, fn(): CheckResult => $wanted
+      new Check(self::CHECK_MANIFEST_HOSTS, fn(): CheckResult => $manifest
         ? CheckResult::pass()
-        : CheckResult::fail('The manifest has no hosts. Refusing to empty the list.')),
+        : CheckResult::fail('The manifest has no hosts. Refusing to empty the lists.')),
     ]);
 
     if ($validation['overall'] === CheckStatus::Fail) {
       return new Plan($title, [], $validation);
     }
 
+    // Reach Cloudflare once, and turn a missing permission or list into
+    // guidance rather than a stack trace.
     $api = new CloudflareApi($token);
-    $list = $current = NULL;
-    $error = NULL;
     try {
-      $list = $api->findList($account, self::LIST_NAME);
-      $current = $list ? $api->listHostnames($account, $list['id']) : [];
+      $current = [
+        CloudflareApi::SITENOW_LIST => $api->listHostnames($account, CloudflareApi::SITENOW_LIST),
+        CloudflareApi::OTHER_LIST => $api->listHostnames($account, CloudflareApi::OTHER_LIST),
+      ];
+      $io->getErrorStyle()->writeln('<comment>Scanning DNS in every zone...</comment>');
+      $wanted = [
+        CloudflareApi::SITENOW_LIST => $manifest,
+        CloudflareApi::OTHER_LIST => AcquiaHosts::outsideManifest($api->addressRecords(), $manifest),
+      ];
     }
     catch (\RuntimeException $e) {
-      $error = $e->getMessage();
-    }
-
-    $validation = $this->mergeValidation($validation, $this->runChecks([
-      new Check(self::CHECK_CLOUDFLARE_LISTS, fn(): CheckResult => $error === NULL
-        ? CheckResult::pass()
-        : CheckResult::fail("{$error} The token needs Account > Account Filter Lists > Edit for the university account.")),
-    ]));
-
-    if ($error === NULL) {
+      $error = "{$e->getMessage()} The token needs Account > Account Filter Lists > Edit for the university account.";
       $validation = $this->mergeValidation($validation, $this->runChecks([
-        new Check(self::CHECK_LIST_EXISTS, fn(): CheckResult => $list
-          ? CheckResult::pass()
-          : CheckResult::fail('No hostname list named ' . self::LIST_NAME . ' in the account. Create it in the Cloudflare dashboard under Manage Account > Configurations > Lists.')),
+        new Check(self::CHECK_CLOUDFLARE_LISTS, fn(): CheckResult => CheckResult::fail($error)),
       ]));
-    }
-
-    if ($error !== NULL || !$list) {
       return new Plan($title, [], $validation);
     }
 
-    $add = array_values(array_diff($wanted, $current));
-    $remove = array_values(array_diff($current, $wanted));
-    $changed = count($add) + count($remove);
-
-    $summary = [
-      ['label' => 'List', 'value' => self::LIST_NAME],
-      ['label' => 'Manifest', 'value' => count($wanted) . ' hostnames'],
-      ['label' => 'In Cloudflare', 'value' => count($current) . ' hostnames'],
-      ['label' => 'To add', 'value' => count($add)],
-      ['label' => 'To remove', 'value' => count($remove)],
-    ];
-
-    $plan = new Plan($title, [], $validation, $summary);
-    if ($plan->failed()) {
-      return $plan;
+    $summary = [];
+    $changed = [];
+    foreach ($wanted as $name => $hosts) {
+      $add = count(array_diff($hosts, $current[$name]));
+      $remove = count(array_diff($current[$name], $hosts));
+      $summary[] = [
+        'label' => $name,
+        'value' => sprintf('%d now, %d after (add %d, remove %d)', count($current[$name]), count($hosts), $add, $remove),
+      ];
+      if ($add || $remove) {
+        $changed[] = $name;
+      }
     }
 
-    if ($changed) {
-      $plan->addStep(sprintf('Set the list to the %s manifest hostnames', number_format(count($wanted))), function (SymfonyStyle $io) use ($api, $account, $list, $wanted): void {
-        $api->replaceHostnames($account, $list['id'], $wanted);
-        $io->writeln('List updated: ' . count($wanted) . ' hostnames');
-      });
+    $plan = new Plan($title, [], $validation, $summary);
+
+    foreach ($changed as $name) {
+      $plan->addStep(
+        sprintf('Set %s to %s hostnames', $name, number_format(count($wanted[$name]))),
+        function (SymfonyStyle $io) use ($api, $account, $name, $wanted): void {
+          $api->setHostnames($account, $name, $wanted[$name]);
+          $io->writeln("Updated {$name}");
+        }
+      );
+    }
+
+    $copy = "{$this->repoRoot}/" . self::RESTORE_COPY;
+    $contents = implode("\n", $wanted[CloudflareApi::OTHER_LIST]) . "\n";
+    if (!is_file($copy) || file_get_contents($copy) !== $contents) {
+      $plan->addStep(
+        'Save the restore copy to <info>' . self::RESTORE_COPY . '</info>',
+        function () use ($copy, $contents): void {
+          if (!is_dir(dirname($copy))) {
+            mkdir(dirname($copy), 0755, TRUE);
+          }
+          file_put_contents($copy, $contents);
+        }
+      );
     }
 
     return $plan;
-  }
-
-  /**
-   * Every hostname in the manifest, lowercase, unique and sorted.
-   *
-   * @return string[]
-   *   The hostnames.
-   */
-  private function manifestHosts(): array {
-    $hosts = [];
-    foreach ($this->manifest() as $app_hosts) {
-      foreach ((array) $app_hosts as $host) {
-        $hosts[] = strtolower(trim($host));
-      }
-    }
-    $hosts = array_unique(array_filter($hosts));
-    sort($hosts);
-
-    return $hosts;
   }
 
 }
