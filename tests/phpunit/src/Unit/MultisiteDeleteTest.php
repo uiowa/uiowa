@@ -514,7 +514,7 @@ class MultisiteDeleteTest extends UnitTestCase {
     $this->commandInDir()->pubBuildSteps(
       $plan,
       $this->input(),
-      ['no-commit' => FALSE],
+      ['no-commit' => FALSE, 'no-cloudflare' => TRUE],
       $this->cloud(),
       $this->client()
     );
@@ -554,7 +554,7 @@ class MultisiteDeleteTest extends UnitTestCase {
     $this->commandInDir()->pubBuildSteps(
       $plan,
       $this->input(),
-      ['no-commit' => TRUE],
+      ['no-commit' => TRUE, 'no-cloudflare' => TRUE],
       $this->cloud(),
       $this->client()
     );
@@ -562,6 +562,21 @@ class MultisiteDeleteTest extends UnitTestCase {
     $labels = array_column($plan->steps(), 'label');
 
     $this->assertStringContainsString('sitenow/manifest.yml', end($labels));
+  }
+
+  /**
+   * The Cloudflare list update runs last, and --no-cloudflare drops it.
+   */
+  public function testCloudflareUpdateIsLastAndOptional() {
+    $plan = new Plan('t', [], []);
+    $this->commandInDir()->pubBuildSteps($plan, $this->input(), ['no-commit' => FALSE], $this->cloud(), $this->client());
+    $labels = array_column($plan->steps(), 'label');
+    $this->assertStringContainsString('sitenow_hosts', end($labels));
+
+    $plan = new Plan('t', [], []);
+    $this->commandInDir()->pubBuildSteps($plan, $this->input(), ['no-commit' => FALSE, 'no-cloudflare' => TRUE], $this->cloud(), $this->client());
+    $labels = array_column($plan->steps(), 'label');
+    $this->assertStringNotContainsString('Cloudflare', implode("\n", $labels));
   }
 
   /**
