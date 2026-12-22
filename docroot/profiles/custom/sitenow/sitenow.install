@@ -30,6 +30,7 @@ use Drupal\paragraphs\Entity\Paragraph;
 use Drupal\paragraphs\ParagraphInterface;
 use Drupal\uiowa_core\Entity\Card;
 use Drupal\uiowa_core\Entity\Event;
+use Drupal\webform\Entity\Webform;
 
 /**
  * Helper function to update all blocks of a type.
@@ -5078,4 +5079,193 @@ function sitenow_update_10045() {
   \Drupal::logger('sitenow')->notice('Backfilled unique IDs for @count collection items.', ['@count' => $count]);
 
   return t('Backfilled unique IDs for @count collection items.', ['@count' => $count]);
+}
+
+/**
+ * Uninstall Field UI on Acquia environments ahead of config import.
+ *
+ * Field UI now lives in the local config split only. The deployment runs updb
+ * before cim, so uninstalling here ahead of the normal cim conflicts.
+ */
+function sitenow_update_10046() {
+  if (!getenv('AH_SITE_ENVIRONMENT')) {
+    return t('Not an Acquia environment; Field UI left installed.');
+  }
+
+  if (!\Drupal::moduleHandler()->moduleExists('field_ui')) {
+    return t('Field UI is not installed.');
+  }
+
+  \Drupal::service('module_installer')->uninstall(['field_ui']);
+
+  return t('Uninstalled Field UI.');
+}
+
+/**
+ * Trim whitespace from the Google Tag container IDs.
+ *
+ * Sitenow_update_10040 only trimmed the ends of container IDs, so spaces
+ * elsewhere survived, and it never updated
+ * google_tag.settings:default_google_tag_entity.
+ * Cache tags built from those IDs contain a space and Purge rejects them.
+ */
+function sitenow_update_10047() {
+  $config_factory = \Drupal::configFactory();
+  // Direct edits. Using the config API invalidates and adds to the queue
+  // again causing a runaround.
+  $storage = \Drupal::service('config.storage');
+  $strip = fn($value) => preg_replace('/\s+/', '', $value);
+  $old_ids = [];
+
+  foreach ($config_factory->listAll('google_tag.container.') as $config_name) {
+    $id = substr($config_name, strlen('google_tag.container.'));
+    $clean_id = $strip($id);
+    $clean_name = 'google_tag.container.' . $clean_id;
+    $data = $storage->read($config_name);
+    $tag_ids = $data['tag_container_ids'] ?? [];
+    $clean_tag_ids = array_map($strip, $tag_ids);
+
+    if ($clean_id === $id && $clean_tag_ids === $tag_ids) {
+      continue;
+    }
+
+    $data['id'] = $clean_id;
+    $data['label'] = trim($data['label'] ?? $clean_id);
+    $data['tag_container_ids'] = $clean_tag_ids;
+
+    // Keep any container that already holds the clean name.
+    if ($storage->exists($clean_name)) {
+      $storage->delete($config_name);
+    }
+    else {
+      $storage->rename($config_name, $clean_name);
+      $storage->write($clean_name, $data);
+    }
+    $old_ids[] = $id;
+  }
+
+  $settings = $config_factory->getEditable('google_tag.settings');
+  $default = $settings->get('default_google_tag_entity');
+  if (is_string($default) && $default !== $strip($default)) {
+    $settings->set('default_google_tag_entity', $strip($default))->save();
+    $old_ids[] = $default;
+  }
+
+  if ($old_ids) {
+    $config_factory->reset();
+
+    // Surface any other config that still points at a renamed ID.
+    $database = \Drupal::database();
+    foreach (array_unique($old_ids) as $old_id) {
+      $referrers = $database->select('config', 'c')
+        ->fields('c', ['name'])
+        ->condition('collection', '')
+        ->condition('data', '%' . $database->escapeLike($old_id) . '%', 'LIKE')
+        ->execute()
+        ->fetchCol();
+      if ($referrers) {
+        \Drupal::logger('sitenow')->warning('Config still references renamed Google Tag ID "@id": @names', [
+          '@id' => $old_id,
+          '@names' => implode(', ', $referrers),
+        ]);
+      }
+    }
+  }
+
+  // Drop queued purge items whose tag still contains whitespace, otherwise
+  // they keep failing on every queue run. This runs even when config was
+  // already clean, since the queue can outlive the config fix.
+  $database = \Drupal::database();
+  $purged = 0;
+  if ($database->schema()->tableExists('purge_queue')) {
+    $purged = $database->delete('purge_queue')
+      ->condition('data', 'config:google_tag\\.container\\.[^"]*[[:space:]]', 'REGEXP')
+      ->execute();
+  }
+
+  if (!$old_ids && !$purged) {
+    return t('No Google Tag container IDs or queued purge tags contained whitespace.');
+  }
+
+  return t('Removed whitespace from @count Google Tag ID(s) and @purged queued purge item(s).', [
+    '@count' => count($old_ids),
+    '@purged' => $purged,
+  ]);
+}
+
+/**
+ * Remove webform CSS and attribute values that are now restricted.
+ */
+function sitenow_update_10048() {
+  $logger = \Drupal::logger('sitenow');
+  $removed = 0;
+
+  // Webform settings that non-admins can no longer set.
+  $setting_keys = [
+    'form_attributes',
+    'preview_attributes',
+    'form_access_denied_attributes',
+    'submission_access_denied_attributes',
+    'confirmation_attributes',
+    'confirmation_back_attributes',
+    'share_page_body_attributes',
+  ];
+
+  // Element properties that non-admins can no longer set.
+  $element_keys = [
+    '#summary_attributes',
+    '#title_attributes',
+    '#format_attributes',
+    '#button__attributes',
+    '#submit__attributes',
+    '#reset__attributes',
+    '#delete__attributes',
+    '#draft__attributes',
+    '#wizard_prev__attributes',
+    '#wizard_next__attributes',
+    '#preview_prev__attributes',
+    '#preview_next__attributes',
+    '#update__attributes',
+  ];
+
+  $remove = function (Webform $webform, string $where, array $values) use ($logger, &$removed) {
+    foreach ($values as $key => $value) {
+      $logger->notice('Removed webform @webform @where @key: @value', [
+        '@webform' => $webform->id(),
+        '@where' => $where,
+        '@key' => $key,
+        '@value' => json_encode($value),
+      ]);
+      $removed++;
+    }
+  };
+
+  foreach (Webform::loadMultiple() as $webform) {
+    $settings = array_filter(array_intersect_key($webform->getSettings(), array_flip($setting_keys)));
+    $before = $removed;
+    $remove($webform, 'setting', $settings);
+    foreach (array_keys($settings) as $key) {
+      $webform->setSetting($key, []);
+    }
+
+    foreach ($webform->getElementsDecodedAndFlattened() as $key => $properties) {
+      $stale = array_filter(array_intersect_key($properties, array_flip($element_keys)));
+      if ($stale) {
+        $remove($webform, "element $key", $stale);
+        $properties = array_diff_key($properties, $stale);
+        // Preserve full-width submit buttons with the supported option.
+        $submit_style = str_replace(' ', '', $stale['#submit__attributes']['style'] ?? '');
+        if (str_contains($submit_style, 'width:100%')) {
+          $properties['#submit__full_width'] = TRUE;
+        }
+        $webform->setElementProperties($key, $properties);
+      }
+    }
+
+    if ($removed > $before) {
+      $webform->save();
+    }
+  }
+
+  return t('Removed @count webform attribute value(s).', ['@count' => $removed]);
 }

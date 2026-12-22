@@ -39,12 +39,15 @@ AddEncoding gzip svgz
 # Add correct encoding for webp.
 AddType image/webp .webp
 
-# Most of the following PHP settings cannot be changed at runtime. See
+# PHP settings that cannot be changed at runtime can be set here. See
 # sites/default/default.settings.php and
 # Drupal\Core\DrupalKernel::bootEnvironment() for settings that can be
 # changed at runtime.
 <IfModule mod_php.c>
-  php_value assert.active                   0
+  # It is strongly recommended that you set zend.assertions to 1 on development
+  # machines and to 0 or -1 in production.
+  # See https://www.php.net/manual/en/ini.core.php#ini.zend.assertions
+  php_value zend.assertions 0
 </IfModule>
 
 # Requires mod_expires to be enabled.
@@ -82,6 +85,9 @@ AddType image/webp .webp
 # Various rewrite rules.
 <IfModule mod_rewrite.c>
   RewriteEngine on
+
+  # Block the installer and update.php. See SA-CORE-2026-017.
+  RewriteRule ^(core/)?(install|update)\.php(/|$) - [R=404,L]
 
   # Return a 403 for autodiscover requests.
   RewriteCond %{REQUEST_URI} /autodiscover/autodiscover.xml [NC]

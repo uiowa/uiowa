@@ -11,6 +11,7 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 use Drupal\Core\Datetime\DrupalDateTime;
 use Drupal\safety_core\Controller\CleryController;
+use Drupal\safety_core\DateLimit;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Psr\Log\LoggerInterface;
@@ -135,7 +136,6 @@ class LogSearchForm extends FormBase {
     }
 
     $min_date = (new DrupalDateTime())->modify('-60 days')->format('Y-m-d');
-    $max_date = (new DrupalDateTime())->format('Y-m-d');
 
     $form['#attributes'] = [
       'class' => [
@@ -146,21 +146,21 @@ class LogSearchForm extends FormBase {
       ],
     ];
 
-    $form['start_date'] = [
+    $form['start_date'] = DateLimit::notFuture([
       '#type' => 'date',
       '#title' => $this->t('Start Date'),
       '#default_value' => $start_date,
-      '#attributes' => ['min' => $min_date, 'max' => $max_date],
+      '#attributes' => ['min' => $min_date],
       '#wrapper_attributes' => ['class' => ['form--horizontal-flex']],
-    ];
+    ]);
 
-    $form['end_date'] = [
+    $form['end_date'] = DateLimit::notFuture([
       '#type' => 'date',
       '#title' => $this->t('End Date'),
       '#default_value' => $end_date,
-      '#attributes' => ['min' => $min_date, 'max' => $max_date],
+      '#attributes' => ['min' => $min_date],
       '#wrapper_attributes' => ['class' => ['form--horizontal-flex']],
-    ];
+    ]);
 
     $form['actions'] = [
       '#type' => 'actions',
