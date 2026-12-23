@@ -9,10 +9,10 @@ dependencies:
     - field.field.node.alert.field_meta_tags
     - node.type.alert
   module:
+    - date_ap_style
     - layout_builder
     - layout_builder_restrictions
     - metatag
-    - date_ap_style
     - system
     - text
     - user
@@ -100,15 +100,22 @@ third_party_settings:
                 entity: layout_builder.entity
                 view_mode: view_mode
               formatter:
-                type: smartdate_dailyrange
+                type: daterange_ap_style
                 label: above
                 settings:
-                  timezone_override: ''
-                  format: default
-                  force_chronological: true
-                  add_classes: true
-                  time_wrapper: true
-                  localize: 0
+                  always_display_year: true
+                  use_today: false
+                  cap_today: true
+                  display_day: true
+                  display_time: true
+                  hide_date: false
+                  time_before_date: false
+                  display_noon_and_midnight: false
+                  capitalize_noon_and_midnight: false
+                  use_all_day: true
+                  separator: endash
+                  timezone: America/Chicago
+                  month_only: false
                 third_party_settings: {  }
             weight: 1
             additional: {  }
@@ -196,19 +203,19 @@ content:
     type: daterange_ap_style
     label: above
     settings:
-      always_display_year: 1
-      use_today: 0
-      cap_today: 1
-      display_day: 1
-      month_only: 0
-      display_time: 1
-      hide_date: 0
-      time_before_date: 0
-      display_noon_and_midnight: 0
-      capitalize_noon_and_midnight: 0
-      use_all_day: 0
-      timezone: America/Chicago
+      always_display_year: true
+      use_today: false
+      cap_today: true
+      display_day: true
+      display_time: true
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: true
       separator: endash
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 104
     region: content

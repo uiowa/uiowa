@@ -5,8 +5,8 @@ adding:
       - field.field.media.file.field_file_date_range
       - field.field.media.file.field_file_session
     module:
-      - options
       - date_ap_style
+      - options
   content:
     field_file_archive_type:
       type: entity_reference_label
@@ -20,19 +20,19 @@ adding:
       type: daterange_ap_style
       label: above
       settings:
-        always_display_year: 1
-        use_today: 0
-        cap_today: 1
-        display_day: 1
-        month_only: 0
-        display_time: 1
-        hide_date: 0
-        time_before_date: 0
-        display_noon_and_midnight: 0
-        capitalize_noon_and_midnight: 0
-        use_all_day: 0
-        timezone: America/Chicago
+        always_display_year: true
+        use_today: false
+        cap_today: false
+        display_day: false
+        display_time: false
+        hide_date: false
+        time_before_date: false
+        display_noon_and_midnight: false
+        capitalize_noon_and_midnight: false
+        use_all_day: false
         separator: endash
+        timezone: America/Chicago
+        month_only: false
       third_party_settings: {  }
       weight: 5
       region: content

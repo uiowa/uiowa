@@ -229,7 +229,10 @@ class NodeAlertDispatchForm extends FormBase {
             case 'date':
               $d = new FormattableMarkup('<span class="sr-only">@timestamp</span>@date', [
                 '@timestamp' => $d,
-                '@date' => $this->dateFormatter->formatTimestamp($d),
+                '@date' => $this->dateFormatter->formatTimestamp($d, [
+                  'always_display_year' => TRUE,
+                  'display_time' => TRUE,
+                ]),
               ]);
               break;
 

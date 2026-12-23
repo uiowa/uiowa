@@ -2,7 +2,6 @@
 
 namespace Drupal\brand_core\Commands;
 
-use Drupal\date_ap_style\ApStyleDateFormatter;
 use Drupal\Core\Logger\LoggerChannelTrait;
 use Drupal\Core\Session\AccountSwitcherInterface;
 use Drupal\Core\Session\UserSession;
@@ -28,14 +27,11 @@ class BrandCoreCommands extends DrushCommands {
    *
    * @param \Drupal\Core\Session\AccountSwitcherInterface $accountSwitcher
    *   The account_switcher service.
-   * @param \Drupal\date_ap_style\ApStyleDateFormatter $dateFormatter
-   *   The AP style date formatter service.
    * @param \Drupal\symfony_mailer\EmailFactoryInterface $emailFactory
    *   The plugin.manager.mail service.
    */
-  public function __construct(protected AccountSwitcherInterface $accountSwitcher, protected ApStyleDateFormatter $dateFormatter, protected EmailFactoryInterface $emailFactory) {
+  public function __construct(protected AccountSwitcherInterface $accountSwitcher, protected EmailFactoryInterface $emailFactory) {
     $this->accountSwitcher = $accountSwitcher;
-    $this->dateFormatter = $dateFormatter;
   }
 
   /**
@@ -56,11 +52,16 @@ class BrandCoreCommands extends DrushCommands {
     if (!empty($view)) {
       $results = count($view);
       $lockups = [];
+      // Not injected: Drush has to boot before config import enables the module.
+      $date_formatter = \Drupal::service('date_ap_style.formatter');
       // Access field data from the view results.
       foreach ($view as $row) {
         $entity = $row->_entity;
         $timestamp = $entity->get('revision_timestamp');
-        $date = $this->dateFormatter->formatTimestamp($timestamp->value);
+        $date = $date_formatter->formatTimestamp($timestamp->value, [
+          'always_display_year' => TRUE,
+          'display_time' => TRUE,
+        ]);
         $lockups[] = $entity->getTitle() . ' - Last updated: ' . $date;
       }
 

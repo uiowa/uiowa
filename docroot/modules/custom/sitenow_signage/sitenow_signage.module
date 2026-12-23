@@ -311,7 +311,8 @@ function sitenow_signage_preprocess_field(&$variables) {
           $formatted_date = $ap_formatter->formatTimestamp($start, $time_only);
           if ($end_time) {
             if ($end >= strtotime('tomorrow')) {
-              $formatted_date = $ap_formatter->formatRange(['start' => $start, 'end' => $end]);
+              $date_and_time = ['display_time' => TRUE];
+              $formatted_date = $ap_formatter->formatTimestamp($start, $date_and_time) . ' – ' . $ap_formatter->formatTimestamp($end, $date_and_time);
             }
             else {
               $formatted_date .= ' – ' . $ap_formatter->formatTimestamp($end, $time_only);

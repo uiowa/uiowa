@@ -73,7 +73,10 @@ class UtilityAlertsController extends ControllerBase {
         if (!empty($alert->created_date)) {
           $timestamp = strtotime($alert->created_date);
           if ($timestamp !== FALSE) {
-            $date = $this->dateFormatter->formatTimestamp($timestamp);
+            $date = $this->dateFormatter->formatTimestamp($timestamp, [
+              'always_display_year' => TRUE,
+              'display_time' => TRUE,
+            ]);
             $meta['date'] = [
               '#prefix' => '<div class="utility-alert__date fa-field-item">',
               '#markup' => '<span role="presentation" class="far fa-calendar"></span> ' . $date . '',

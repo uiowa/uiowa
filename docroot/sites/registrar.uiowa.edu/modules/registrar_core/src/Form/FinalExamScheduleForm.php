@@ -200,7 +200,7 @@ class FinalExamScheduleForm extends FormBase {
             $start_time = strtotime($row['start_time']);
             $end_time = strtotime($row['end_time']);
             $ap = \Drupal::service('date_ap_style.formatter');
-            $start_formatted = $ap->formatTimestamp($start_time);
+            $start_formatted = $ap->formatTimestamp($start_time, ['always_display_year' => TRUE, 'display_time' => TRUE]);
             $end_formatted = $ap->formatTimestamp($end_time, ['hide_date' => TRUE, 'display_time' => TRUE]);
             $new_row[] = "{$start_formatted} - {$end_formatted}";
             break;

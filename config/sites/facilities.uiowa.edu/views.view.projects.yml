@@ -18,7 +18,7 @@ dependencies:
     - field.storage.node.field_project_sub_complete_date
     - node.type.project
   module:
-    - datetime
+    - date_ap_style
     - node
     - user
 id: projects
@@ -637,10 +637,20 @@ display:
           empty_zero: false
           hide_alter_empty: true
           click_sort_column: value
-          type: datetime_default
+          type: timestamp_ap_style
           settings:
-            timezone_override: ''
-            format_type: medium
+            always_display_year: true
+            use_today: false
+            cap_today: false
+            display_day: false
+            display_time: false
+            hide_date: false
+            time_before_date: false
+            display_noon_and_midnight: false
+            capitalize_noon_and_midnight: false
+            use_all_day: false
+            timezone: America/Chicago
+            month_only: false
           group_column: value
           group_columns: {  }
           group_rows: true
@@ -701,10 +711,20 @@ display:
           empty_zero: false
           hide_alter_empty: true
           click_sort_column: value
-          type: datetime_default
+          type: timestamp_ap_style
           settings:
-            timezone_override: ''
-            format_type: medium
+            always_display_year: true
+            use_today: false
+            cap_today: false
+            display_day: false
+            display_time: false
+            hide_date: false
+            time_before_date: false
+            display_noon_and_midnight: false
+            capitalize_noon_and_midnight: false
+            use_all_day: false
+            timezone: America/Chicago
+            month_only: false
           group_column: value
           group_columns: {  }
           group_rows: true
@@ -765,10 +785,20 @@ display:
           empty_zero: false
           hide_alter_empty: true
           click_sort_column: value
-          type: datetime_default
+          type: timestamp_ap_style
           settings:
-            timezone_override: ''
-            format_type: medium
+            always_display_year: true
+            use_today: false
+            cap_today: false
+            display_day: false
+            display_time: false
+            hide_date: false
+            time_before_date: false
+            display_noon_and_midnight: false
+            capitalize_noon_and_midnight: false
+            use_all_day: false
+            timezone: America/Chicago
+            month_only: false
           group_column: value
           group_columns: {  }
           group_rows: true
@@ -829,10 +859,20 @@ display:
           empty_zero: false
           hide_alter_empty: true
           click_sort_column: value
-          type: datetime_default
+          type: timestamp_ap_style
           settings:
-            timezone_override: ''
-            format_type: medium
+            always_display_year: true
+            use_today: false
+            cap_today: false
+            display_day: false
+            display_time: false
+            hide_date: false
+            time_before_date: false
+            display_noon_and_midnight: false
+            capitalize_noon_and_midnight: false
+            use_all_day: false
+            timezone: America/Chicago
+            month_only: false
           group_column: value
           group_columns: {  }
           group_rows: true

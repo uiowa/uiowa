@@ -371,15 +371,14 @@ class AcademicCalendarController extends ControllerBase {
     }
 
     $ap = \Drupal::service('date_ap_style.formatter');
-    $date_only_options = ['always_display_year' => 1, 'display_time' => 0];
-    $start = $ap->formatTimestamp($start_timestamp, $date_only_options);
+    $start = $ap->formatTimestamp($start_timestamp);
     $month = date('M', $start_timestamp);
     $day = date('j', $start_timestamp);
 
     // We want to show the original start in the subtitle.
     if ($alt_start_day && $date->endDate !== $date->beginDate) {
-      $formatted_start = $ap->formatTimestamp($original_start_timestamp, $date_only_options);
-      $end = $ap->formatTimestamp(strtotime($date->endDate), $date_only_options);
+      $formatted_start = $ap->formatTimestamp($original_start_timestamp);
+      $end = $ap->formatTimestamp(strtotime($date->endDate));
       $start = "{$formatted_start} - {$end}";
     }
 

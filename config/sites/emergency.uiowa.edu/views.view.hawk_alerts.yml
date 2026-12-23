@@ -7,6 +7,7 @@ dependencies:
     - field.storage.node.field_hawk_alert_situation
     - node.type.hawk_alert
   module:
+    - date_ap_style
     - entity_reference_revisions
     - node
     - user
@@ -141,21 +142,20 @@ display:
           empty_zero: false
           hide_alter_empty: true
           click_sort_column: value
-          type: timestamp
+          type: timestamp_ap_style
           settings:
-            date_format: long
-            custom_date_format: ''
-            timezone: ''
-            tooltip:
-              date_format: long
-              custom_date_format: ''
-            time_diff:
-              enabled: false
-              future_format: '@interval hence'
-              past_format: '@interval ago'
-              granularity: 2
-              refresh: 60
-              description: ''
+            always_display_year: true
+            use_today: false
+            cap_today: false
+            display_day: false
+            display_time: true
+            hide_date: false
+            time_before_date: false
+            display_noon_and_midnight: false
+            capitalize_noon_and_midnight: false
+            use_all_day: false
+            timezone: America/Chicago
+            month_only: false
           group_column: value
           group_columns: {  }
           group_rows: true

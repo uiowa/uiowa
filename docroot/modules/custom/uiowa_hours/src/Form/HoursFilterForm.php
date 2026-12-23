@@ -183,6 +183,9 @@ class HoursFilterForm extends FormBase {
       ],
     ];
 
+    $ap_formatter = \Drupal::service('date_ap_style.formatter');
+    $time_only = ['hide_date' => TRUE, 'display_time' => TRUE];
+
     // This isn't used and borks the foreach loop. Unset it.
     unset($data['$id']);
     unset($data['resourceAlias']);
@@ -200,8 +203,8 @@ class HoursFilterForm extends FormBase {
         '#attributes' => $attributes,
         '#headline' => [
           'headline_text' => $this->t('@start@end', [
-            '@start' => \Drupal::service('date_ap_style.formatter')->formatTimestamp($start, ['always_display_year' => 1, 'display_time' => 0]),
-            '@end' => $end === $start ? '' : ' - ' . \Drupal::service('date_ap_style.formatter')->formatTimestamp($end, ['always_display_year' => 1, 'display_time' => 0]),
+            '@start' => $ap_formatter->formatTimestamp($start),
+            '@end' => $end === $start ? '' : ' - ' . $ap_formatter->formatTimestamp($end),
           ]),
           'headline_level' => $block_config['child_heading_size'],
           'headline_class' => 'headline headline--serif',
@@ -231,8 +234,8 @@ class HoursFilterForm extends FormBase {
           '#attributes' => $attributes,
           '#headline' => [
             'headline_text' => $this->t('@start@end', [
-              '@start' => \Drupal::service('date_ap_style.formatter')->formatTimestamp($start, ['always_display_year' => 1, 'display_time' => 0]),
-              '@end' => $end === $start ? '' : ' - ' . \Drupal::service('date_ap_style.formatter')->formatTimestamp($end, ['always_display_year' => 1, 'display_time' => 0]),
+              '@start' => $ap_formatter->formatTimestamp($start),
+              '@end' => $end === $start ? '' : ' - ' . $ap_formatter->formatTimestamp($end),
             ]),
             'headline_level' => $block_config['child_heading_size'],
             'headline_class' => 'headline headline--serif',
@@ -261,8 +264,8 @@ class HoursFilterForm extends FormBase {
           $markup = $this->t('<span class="badge @badge">@status</span> @start - @end', [
             '@badge' => $badge,
             '@status' => $status,
-            '@start' => \Drupal::service('date_ap_style.formatter')->formatTimestamp(strtotime($time['startHour']), ['hide_date' => TRUE, 'display_time' => TRUE]),
-            '@end' => \Drupal::service('date_ap_style.formatter')->formatTimestamp('00:00:00' ? strtotime($time['endHour'] . ', +1 day') : strtotime($time['endHour']), ['hide_date' => TRUE, 'display_time' => TRUE]),
+            '@start' => $ap_formatter->formatTimestamp(strtotime($time['startHour']), $time_only),
+            '@end' => $ap_formatter->formatTimestamp('00:00:00' ? strtotime($time['endHour'] . ', +1 day') : strtotime($time['endHour']), $time_only),
           ]);
 
           // Display time summary alongside hours info if block is set to do so.

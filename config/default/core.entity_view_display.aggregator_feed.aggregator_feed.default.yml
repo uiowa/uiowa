@@ -7,6 +7,7 @@ dependencies:
     - field.field.aggregator_feed.aggregator_feed.field_aggregator_purge_items
   module:
     - aggregator
+    - date_ap_style
 _core:
   default_config_hash: ORtH44CMbYMb3_0zumUPwVhPmaLBiImWpZa_hO3qmhU
 id: aggregator_feed.aggregator_feed.default
@@ -15,21 +16,21 @@ bundle: aggregator_feed
 mode: default
 content:
   checked:
-    type: timestamp
+    type: timestamp_ap_style
     label: above
     settings:
-      date_format: medium
-      custom_date_format: ''
-      timezone: ''
-      tooltip:
-        date_format: ''
-        custom_date_format: ''
-      time_diff:
-        enabled: false
-        future_format: '@interval hence'
-        past_format: '@interval ago'
-        granularity: 2
-        refresh: 60
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: false
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 2
     region: content
