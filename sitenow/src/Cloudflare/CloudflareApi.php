@@ -12,6 +12,16 @@ use GuzzleHttp\Exception\RequestException;
 class CloudflareApi {
 
   /**
+   * The list of every manifest hostname.
+   */
+  const SITENOW_LIST = 'sitenow_hosts';
+
+  /**
+   * The list of other hostnames that point at Acquia.
+   */
+  const OTHER_LIST = 'acquia_other_hosts';
+
+  /**
    * The HTTP client, authenticated against the Cloudflare API.
    */
   private Client $http;
@@ -59,6 +69,27 @@ class CloudflareApi {
 
     usort($matches, fn($a, $b) => strlen($b) <=> strlen($a));
     return $this->zones[$matches[0]];
+  }
+
+  /**
+   * Every A, AAAA and CNAME record in every zone the token can see.
+   *
+   * @return array
+   *   The records.
+   */
+  public function addressRecords(): array {
+    $this->zones ??= array_column($this->getAll('zones'), NULL, 'name');
+
+    $records = [];
+    foreach ($this->zones as $zone) {
+      foreach ($this->records($zone['id']) as $record) {
+        if (in_array($record['type'], ['A', 'AAAA', 'CNAME'], TRUE)) {
+          $records[] = $record;
+        }
+      }
+    }
+
+    return $records;
   }
 
   /**
@@ -118,6 +149,90 @@ class CloudflareApi {
     }
 
     return $statuses;
+  }
+
+  /**
+   * The ID of a list in an account, found by name.
+   *
+   * @throws \RuntimeException
+   *   If the account has no list with that name.
+   */
+  private function listId(string $accountId, string $name): string {
+    foreach ($this->request('GET', "accounts/{$accountId}/rules/lists")['result'] as $list) {
+      if ($list['name'] === $name) {
+        return $list['id'];
+      }
+    }
+
+    throw new \RuntimeException("No hostname list named {$name} in the account. Create it in the Cloudflare dashboard under Manage Account > Configurations > Lists.");
+  }
+
+  /**
+   * The hostnames in a hostname list.
+   *
+   * @param string $accountId
+   *   The account ID.
+   * @param string $name
+   *   The list name.
+   *
+   * @return string[]
+   *   The hostnames.
+   *
+   * @throws \RuntimeException
+   *   If the list does not exist.
+   */
+  public function listHostnames(string $accountId, string $name): array {
+    $listId = $this->listId($accountId, $name);
+    $hosts = [];
+    $cursor = NULL;
+
+    do {
+      $response = $this->request('GET', "accounts/{$accountId}/rules/lists/{$listId}/items", [
+        'query' => array_filter(['per_page' => 500, 'cursor' => $cursor]),
+      ]);
+      foreach ($response['result'] as $item) {
+        $hosts[] = $item['hostname']['url_hostname'];
+      }
+      $cursor = $response['result_info']['cursors']['after'] ?? NULL;
+    } while ($cursor && $response['result']);
+
+    return $hosts;
+  }
+
+  /**
+   * Replace every hostname in a hostname list, and wait for it to finish.
+   *
+   * @param string $accountId
+   *   The account ID.
+   * @param string $name
+   *   The list name.
+   * @param string[] $hosts
+   *   The hostnames the list should hold.
+   *
+   * @throws \RuntimeException
+   *   If there are no hostnames, which means something upstream went wrong, or
+   *   the list is missing, or the replacement fails or does not finish in time.
+   */
+  public function setHostnames(string $accountId, string $name, array $hosts): void {
+    if (!$hosts) {
+      throw new \RuntimeException("Refusing to empty {$name}.");
+    }
+    $listId = $this->listId($accountId, $name);
+    $items = array_map(fn($host) => ['hostname' => ['url_hostname' => $host]], array_values($hosts));
+    $operation = $this->request('PUT', "accounts/{$accountId}/rules/lists/{$listId}/items", ['json' => $items])['result']['operation_id'];
+
+    for ($attempt = 0; $attempt < 60; $attempt++) {
+      $result = $this->request('GET', "accounts/{$accountId}/rules/lists/bulk_operations/{$operation}")['result'];
+      if ($result['status'] === 'completed') {
+        return;
+      }
+      if ($result['status'] === 'failed') {
+        throw new \RuntimeException('Cloudflare could not update the list: ' . ($result['error'] ?? 'no reason given'));
+      }
+      sleep(2);
+    }
+
+    throw new \RuntimeException('Cloudflare did not finish updating the list within two minutes. Check it in the dashboard before running again.');
   }
 
   /**

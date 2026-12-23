@@ -16,6 +16,7 @@ use SiteNow\Plan\CommonChecks;
 use SiteNow\Plan\Plan;
 use SiteNow\Plan\PlanTrait;
 use SiteNow\Traits\SiteNowCommandsTrait;
+use SiteNow\Traits\SyncsCloudflareLists;
 use SiteNow\Utility\Multisite;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -43,6 +44,7 @@ use Symfony\Component\Yaml\Yaml;
 class MultisiteDeleteCommand extends Command {
 
   use SiteNowCommandsTrait;
+  use SyncsCloudflareLists;
   use PlanTrait;
   use CommonChecks;
 
@@ -89,6 +91,7 @@ class MultisiteDeleteCommand extends Command {
   protected function configure(): void {
     $this
       ->addArgument('host', InputArgument::OPTIONAL, 'The multisite host to delete. Omit to choose from a list.')
+      ->addOption('no-cloudflare', NULL, InputOption::VALUE_NONE, 'Do not update the Cloudflare hostname lists.')
       ->addOption('no-commit', NULL, InputOption::VALUE_NONE, 'Do not create a git commit.')
       ->addOption('dry-run', NULL, InputOption::VALUE_NONE, 'Report what would be deleted and exit, changing nothing.')
       ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Delete without prompting. Refused if anything came back as a warning.')
@@ -150,6 +153,7 @@ HELP);
 
     $options = [
       'no-commit' => $input->getOption('no-commit'),
+      'no-cloudflare' => $input->getOption('no-cloudflare'),
       'dry-run' => $input->getOption('dry-run'),
       'yes' => $input->getOption('yes'),
     ];
@@ -664,6 +668,15 @@ HELP);
           if (!$commit->isSuccessful()) {
             throw new \RuntimeException('git commit failed: ' . $commit->getErrorOutput());
           }
+        }
+      );
+    }
+
+    if (empty($options['no-cloudflare'])) {
+      $plan->addStep(
+        'Update the <info>sitenow_hosts</info> Cloudflare list (skip with <info>--no-cloudflare</info>)',
+        function (SymfonyStyle $io) {
+          $this->syncCloudflareLists($io);
         }
       );
     }

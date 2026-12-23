@@ -77,6 +77,16 @@ class Credentials {
   }
 
   /**
+   * The Cloudflare account ID that owns the hostname lists.
+   *
+   * @return string|null
+   *   The account ID, or NULL when cloudflare.account_id is not set.
+   */
+  public function cloudflareAccountId(): ?string {
+    return ($this->all()['cloudflare']['account_id'] ?? NULL) ?: NULL;
+  }
+
+  /**
    * The whole credentials file.
    *
    * The file is optional.

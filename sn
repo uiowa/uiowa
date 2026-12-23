@@ -18,6 +18,7 @@
  *   ddev exec ./sn sync:all
  */
 
+use SiteNow\Command\CloudflareHostnamesCommand;
 use SiteNow\Command\CloudflareProxyCommand;
 use SiteNow\Command\DeployActivateCommand;
 use SiteNow\Command\DeployDistributeCommand;
@@ -57,6 +58,7 @@ require "{$root}/vendor/autoload.php";
 chdir($root);
 
 $application = new Application('sn');
+$application->add(new CloudflareHostnamesCommand($root));
 $application->add(new CloudflareProxyCommand($root));
 $application->add(new DeployActivateCommand($root));
 $application->add(new DeployDistributeCommand($root));
