@@ -8139,3 +8139,15 @@ $sites['labelabbadi.uiowa.ddev.site'] = 'elabbadi.lab.uiowa.edu';
 $sites['labelabbadi.dev.drupal.uiowa.edu'] = 'elabbadi.lab.uiowa.edu';
 $sites['labelabbadi.stage.drupal.uiowa.edu'] = 'elabbadi.lab.uiowa.edu';
 $sites['labelabbadi.prod.drupal.uiowa.edu'] = 'elabbadi.lab.uiowa.edu';
+
+// Directory aliases for martin.lab.uiowa.edu.
+$sites['labmartin.uiowa.ddev.site'] = 'martin.lab.uiowa.edu';
+$sites['labmartin.dev.drupal.uiowa.edu'] = 'martin.lab.uiowa.edu';
+$sites['labmartin.stage.drupal.uiowa.edu'] = 'martin.lab.uiowa.edu';
+$sites['labmartin.prod.drupal.uiowa.edu'] = 'martin.lab.uiowa.edu';
+
+// Directory aliases for corporatesponsorship.program.uiowa.edu.
+$sites['programcorporatesponsorship.uiowa.ddev.site'] = 'corporatesponsorship.program.uiowa.edu';
+$sites['programcorporatesponsorship.dev.drupal.uiowa.edu'] = 'corporatesponsorship.program.uiowa.edu';
+$sites['programcorporatesponsorship.stage.drupal.uiowa.edu'] = 'corporatesponsorship.program.uiowa.edu';
+$sites['programcorporatesponsorship.prod.drupal.uiowa.edu'] = 'corporatesponsorship.program.uiowa.edu';
