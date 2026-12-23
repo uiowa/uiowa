@@ -20,6 +20,21 @@
       path = path.slice(0, -1);
     }
 
+    // This runs for every change inside the app, and most changes leave the
+    // visitor on the same page. Only the first run for a page does the work.
+    if (path === this.seoPath) {
+      return;
+    }
+    this.seoPath = path;
+
+    // A failed request clears the mark, so a later change on the same page
+    // tries again.
+    const retryLater = () => {
+      if (this.seoPath === path) {
+        this.seoPath = null;
+      }
+    };
+
     // Grab the canonical link element.
     let link = document.head.querySelector('link[rel="canonical"]');
 
@@ -40,12 +55,29 @@
       // Set query parameters, in this case the api key gotten from settings.
       let params = 'api-key=' + drupalSettings.uiowaProfiles.api_key;
 
+      // The visitor may have left this person's page before a response arrives.
+      // A late response must not change the head of the page they are on now.
+      const stillOnPerson = () => window.location.pathname.replace(/\/$/, '') === path;
+
       // Retrieve the person metadata.
+      // An error response has a body too. It must not be read as a person.
+      const answered = response => {
+        if (!response.ok) {
+          throw new Error(`Profiles answered ${response.status}`);
+        }
+        return response;
+      };
+
       fetch(`${endpoint}/people/${person}/metadata?${params}`)
-        .then(response => response.json())
+        .then(response => answered(response).json())
         .then(data => {
-          // Construct the metadata elements and set appropriately.
-          let canonical = data.canonical_url;
+          if (!stillOnPerson()) {
+            return;
+          }
+
+          // Construct the metadata elements and set appropriately. A person
+          // without a canonical URL keeps this page's own URL.
+          let canonical = data.canonical_url || url.origin + url.pathname;
           let meta_description_markup = this.personMetaElement(data.name, data.directoryTitle);
           let meta_description = document.head.querySelector('meta[name="description"]');
 
@@ -60,13 +92,22 @@
           // And set the canonical URL in the head.
           link.setAttribute('href', canonical);
         })
-        .catch(error => console.log(`Error retrieving person metadata:`, error));
+        .catch(error => {
+          console.log(`Error retrieving person metadata:`, error);
+
+          // Without an answer, the page's own URL is the best canonical link.
+          // Otherwise the directory's would stay in place.
+          if (stillOnPerson()) {
+            link.setAttribute('href', url.origin + url.pathname);
+          }
+          retryLater();
+        });
 
       // Retrieve the person schema and set the element.
       fetch(`${endpoint}/people/${person}/structured?${params}`)
-        .then(response => response.text())
+        .then(response => answered(response).text())
         .then(data => {
-          if (!document.head.querySelector('script[type="application/ld+json"]')) {
+          if (stillOnPerson() && !document.head.querySelector('script[type="application/ld+json"]')) {
             let schema = document.createElement('script');
             schema.text = data;
             schema.setAttribute('type', 'application/ld+json');
@@ -74,7 +115,10 @@
           }
 
         })
-        .catch(error => console.log(`Error retrieving person schema:`, error));
+        .catch(error => {
+          console.log(`Error retrieving person schema:`, error);
+          retryLater();
+        });
     }
 
     // Else if this is not an individual profile page...

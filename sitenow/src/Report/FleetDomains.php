@@ -4,26 +4,76 @@ namespace SiteNow\Report;
 
 use AcquiaCloudApi\Connector\Client;
 use AcquiaCloudApi\Endpoints\Environments;
+use SiteNow\Utility\Multisite;
 
 /**
  * Iterates customer-facing domains across the Acquia application fleet.
  *
  * Centralizes the filtering rules shared by the report commands: skip
  * UIHC-owned applications, strip the 'prod:' hosting prefix, exclude
- * internal Acquia platform domains, and treat 'stage' as 'test' when
- * filtering environments.
+ * internal Acquia platform domains, and resolve each application's drush
+ * alias environments (dev/test/prod) to Acquia's own environment names
+ * when filtering, since 'test' is called 'stage' on some applications.
  */
 class FleetDomains {
+
+  /**
+   * Organization whose applications the domain reports leave alone.
+   */
+  const EXCLUDED_ORGANIZATION = 'University of Iowa Healthcare';
 
   /**
    * Constructs the fleet iterator.
    *
    * @param \AcquiaCloudApi\Connector\Client $client
    *   An authenticated Acquia Cloud API client.
+   * @param string $repoRoot
+   *   Absolute path to the repository root. Used to resolve applications'
+   *   drush alias environment names.
    */
   public function __construct(
     private Client $client,
+    private string $repoRoot,
   ) {}
+
+  /**
+   * Determine whether an application is in scope for the domain reports.
+   *
+   * @param object $application
+   *   An ApplicationResponse object.
+   *
+   * @return bool
+   *   FALSE for applications owned by the excluded organization.
+   */
+  public static function isReportable(object $application): bool {
+    return $application->organization->name !== self::EXCLUDED_ORGANIZATION;
+  }
+
+  /**
+   * The short names of every application the reports would consider.
+   *
+   * Lets a caller reject an unknown --apps value up front. Scoped to
+   * reportable applications so that every name this accepts can actually
+   * produce rows: an out-of-scope application would be silently skipped
+   * during iteration, which is the outcome the check exists to prevent.
+   *
+   * @param array $applications
+   *   ApplicationResponse objects (e.g. from getSortedApplications()).
+   *
+   * @return array<int, string>
+   *   Short application names.
+   */
+  public static function reportableAppNames(array $applications): array {
+    $names = [];
+
+    foreach ($applications as $application) {
+      if (self::isReportable($application)) {
+        $names[] = self::appName($application);
+      }
+    }
+
+    return $names;
+  }
 
   /**
    * Get the short application name from an application response.
@@ -39,19 +89,35 @@ class FleetDomains {
   }
 
   /**
-   * Normalize an environment name for filtering.
+   * Determine whether an environment's raw API name satisfies a request.
    *
-   * Some apps use 'stage' instead of 'test' (e.g. uiowa07); treat them as
-   * equivalent so --env=test matches both.
+   * $target_envs are drush alias environment names (dev/test/prod); the
+   * API's raw environment name does not always match, since some
+   * applications call the 'test' environment 'stage'. Each target is
+   * resolved to that application's actual Acquia name via
+   * [[Multisite::getCloudEnvName]] before comparing, so the divergence is
+   * handled from the drush alias rather than assumed.
    *
-   * @param string $name
+   * @param string $app_name
+   *   The short application name (e.g. 'uiowa09').
+   * @param string $raw_env_name
    *   The environment name as reported by the API.
+   * @param array $target_envs
+   *   Requested drush alias environment names (e.g. ['test']).
    *
-   * @return string
-   *   The normalized name.
+   * @return bool
+   *   TRUE if $raw_env_name is the Acquia name for any of $target_envs.
    */
-  public static function normalizeEnvName(string $name): string {
-    return $name === 'stage' ? 'test' : $name;
+  protected function matchesTargetEnv(string $app_name, string $raw_env_name, array $target_envs): bool {
+    foreach ($target_envs as $target_env) {
+      $cloud_name = Multisite::getCloudEnvName(Multisite::aliasDir($this->repoRoot), $app_name, $target_env);
+
+      if ($raw_env_name === $cloud_name) {
+        return TRUE;
+      }
+    }
+
+    return FALSE;
   }
 
   /**
@@ -92,7 +158,7 @@ class FleetDomains {
     $api_environments = new Environments($this->client);
 
     foreach ($applications as $application) {
-      if ($application->organization->name === 'University of Iowa Healthcare') {
+      if (!self::isReportable($application)) {
         continue;
       }
 
@@ -108,7 +174,7 @@ class FleetDomains {
 
       /** @var \AcquiaCloudApi\Response\EnvironmentResponse $environment */
       foreach ($api_environments->getAll($application->uuid) as $environment) {
-        if (!in_array(self::normalizeEnvName($environment->name), $target_envs)) {
+        if (!$this->matchesTargetEnv($app_name, $environment->name, $target_envs)) {
           continue;
         }
 

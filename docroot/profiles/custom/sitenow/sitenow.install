@@ -2,27 +2,35 @@
 
 /**
  * @file
- * The sitenow profile cannot contain a hook_install() implementation.
+ * Install and update hooks for the SiteNow profile.
+ *
+ * The SiteNow profile cannot contain a hook_install() implementation.
  * @see: https://www.drupal.org/project/drupal/issues/2982052
  */
 
 use Drupal\Component\Utility\Html;
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Config\FileStorage;
 use Drupal\Core\Database\Database;
 use Drupal\Core\Entity\Display\EntityDisplayInterface;
 use Drupal\Core\Entity\Sql\SqlContentEntityStorage;
 use Drupal\Core\Entity\Sql\SqlContentEntityStorageException;
 use Drupal\Core\Entity\Sql\SqlEntityStorageInterface;
+use Drupal\Core\Field\FieldPurger;
 use Drupal\block_content\BlockContentInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\google_tag\Migration\GoogleAnalyticsMigrator;
 use Drupal\layout_builder\Section;
 use Drupal\layout_builder\SectionComponent;
 use Drupal\menu_link_content\Entity\MenuLinkContent;
 use Drupal\node\Entity\Node;
+use Drupal\node\NodeAccessRebuild;
 use Drupal\paragraphs\Entity\Paragraph;
+use Drupal\paragraphs\ParagraphInterface;
 use Drupal\uiowa_core\Entity\Card;
 use Drupal\uiowa_core\Entity\Event;
+use Drupal\webform\Entity\Webform;
 
 /**
  * Helper function to update all blocks of a type.
@@ -1164,7 +1172,7 @@ function sitenow_update_9012() {
  */
 function sitenow_update_9013() {
   // Batch it.
-  node_access_rebuild(TRUE);
+  \Drupal::service(NodeAccessRebuild::class)->rebuild(TRUE);
 }
 
 /**
@@ -1237,7 +1245,7 @@ function sitenow_update_9016() {
   }
 
   // Rebuild node permissions.
-  node_access_rebuild(TRUE);
+  \Drupal::service(NodeAccessRebuild::class)->rebuild(TRUE);
 }
 
 /**
@@ -1857,7 +1865,7 @@ function sitenow_update_9047() {
     $field_storage->delete();
 
     // Purge in order for new field to be created after deleting the old.
-    field_purge_batch(100);
+    \Drupal::service(FieldPurger::class)->purgeBatch(100);
 
     // Save our new, updated field storage.
     $new_field_storage = FieldStorageConfig::create($new_field_storage);
@@ -4260,7 +4268,7 @@ function sitenow_update_10026() {
   // Remove the old field.
   $field_storage->delete();
   // Purge in order for new field to be created after deleting the old.
-  field_purge_batch(100);
+  \Drupal::service(FieldPurger::class)->purgeBatch(100);
 
   // Save our new, updated field storage.
   $new_storage = FieldStorageConfig::create($new_field_storage);
@@ -4712,4 +4720,552 @@ function sitenow_update_10034() {
   }
 
   return t('No webform handlers required attachment changes.');
+}
+
+/**
+ * Update people_list_block instances for BEF compatibility.
+ */
+function sitenow_update_10035() {
+  // First, ensure the view configuration is updated to use BEF.
+  // This is critical because the update hook runs before config sync.
+  $config_path = DRUPAL_ROOT . '/../config/default';
+  $source = new FileStorage($config_path);
+
+  // Import the updated view configuration.
+  $config_name = 'views.view.people_list_block';
+  $config_data = $source->read($config_name);
+
+  if ($config_data) {
+    $config_storage = \Drupal::service('config.storage');
+    $config_storage->write($config_name, $config_data);
+
+    // Clear the config cache for this specific view.
+    \Drupal::configFactory()->clearStaticCache();
+    // Clear views data cache so the updated view configuration is used.
+    \Drupal::service('cache.discovery')->delete('views_data');
+  }
+
+  // Now update block instances with the BEF-compatible view in place.
+  $block_plugin_id = 'views_block:people_list_block-list_card';
+
+  _update_all_blocks_by_plugin_id($block_plugin_id, function (&$component) {
+    $configuration = $component->get('configuration');
+
+    // The view now uses BEF for exposed forms. The research areas
+    // filter needs a slightly different format. Remove the
+    // 'type' designation completely, and update the values
+    // to be tid-keyed instead of simple indexed.
+    if (isset($configuration['exposed'])) {
+      $filter_key = 'filter-field_person_research_areas_target_id';
+      if (isset($configuration['exposed'][$filter_key]) && is_array($configuration['exposed'][$filter_key])) {
+        unset($configuration['exposed'][$filter_key]['type']);
+        $values = array_values($configuration['exposed'][$filter_key]['value']);
+        unset($configuration['exposed'][$filter_key]['value']);
+        foreach ($values as $value) {
+          $configuration['exposed'][$filter_key]['value'][$value] = $value;
+        }
+      }
+      $component->set('configuration', $configuration);
+    }
+  });
+}
+
+/**
+ * Migrate Google Analytics and prepare existing Google Tag containers.
+ */
+function sitenow_update_10036(&$sandbox) {
+  // The update google_tag_update_8201 skips disabled containers so to migrate
+  // them, we need to change their status during the update process.
+  $config_factory = \Drupal::configFactory();
+  $container_storage = \Drupal::entityTypeManager()->getStorage('google_tag_container');
+  $disabled_ids = $container_storage->getQuery()
+    ->accessCheck(FALSE)
+    ->condition('status', 0)
+    ->execute();
+  \Drupal::state()->set('sitenow_disabled_google_tag_containers', array_values($disabled_ids));
+  foreach ($disabled_ids as $id) {
+    $config_factory->getEditable('google_tag.container.' . $id)->set('status', TRUE)->save();
+  }
+
+  // Import config_ignore so that google_tag.settings exists before import.
+  $config_path = DRUPAL_ROOT . '/../config/default';
+  $source = new FileStorage($config_path);
+  \Drupal::service('config.storage')->write('config_ignore.settings', $source->read('config_ignore.settings'));
+
+  $ga_config = \Drupal::config('google_analytics.settings');
+  $account = $ga_config->get('account');
+
+  if (empty($account)) {
+    return t('Google Analytics migration skipped - no accounts configured');
+  }
+
+  try {
+    $ga_migrator = new GoogleAnalyticsMigrator(
+      \Drupal::service('plugin.manager.google_tag_event'),
+      \Drupal::service('plugin.manager.condition'),
+      \Drupal::service('config.factory'),
+      \Drupal::service('entity_type.manager')
+    );
+
+    $ga_migrator->migrateGaToGoogleTag();
+
+    // Enable the collection UI for existing sites so site owners
+    // can manage their containers.
+    \Drupal::configFactory()->getEditable('google_tag.settings')
+      ->set('use_collection', TRUE)->save();
+
+    return t('Google Analytics accounts migrated to Google Tag container');
+
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('sitenow')->error('GA Migration failed: @message', ['@message' => $e->getMessage()]);
+    return t('Google Analytics migration failed - check logs for details');
+  }
+}
+
+/**
+ * Enable site-specific Google Tag on sites where Google Analytics is on.
+ *
+ * Sites that have explicitly disabled Google Analytics (HIPAA/compliance or
+ * an alternative tracking platform) are left untouched in either direction.
+ */
+function sitenow_update_10037() {
+  $config = \Drupal::configFactory()->getEditable('uiowa_core.settings');
+  $ga = (int) $config->get('uiowa_core.ga');
+  $gtag = (int) $config->get('uiowa_core.gtag');
+
+  if ($ga === 1 && $gtag === 0) {
+    $config->set('uiowa_core.gtag', 1)->save();
+    return t('Enabled uiowa_core.gtag since Google Analytics is enabled on this site');
+  }
+
+  return t('No change - uiowa_core.gtag already enabled, or Google Analytics is disabled on this site');
+}
+
+/**
+ * Clear the original Google Analytics account now that it's migrated.
+ *
+ * Avoids double tracking now that the value lives on a google_tag
+ * container, per sitenow_update_10035.
+ */
+function sitenow_update_10038() {
+  if (!\Drupal::moduleHandler()->moduleExists('google_analytics')) {
+    return t('Google Analytics module not installed - nothing to clear');
+  }
+
+  $config = \Drupal::configFactory()->getEditable('google_analytics.settings');
+  if (empty($config->get('account'))) {
+    return t('No Google Analytics account to clear');
+  }
+
+  $config->set('account', '')->save();
+  return t('Cleared migrated Google Analytics account');
+}
+
+/**
+ * Restore original status for containers temporarily enabled for upgrade.
+ */
+function sitenow_update_10039() {
+  $ids = \Drupal::state()->get('sitenow_disabled_google_tag_containers', []);
+  if (!$ids) {
+    return t('No disabled containers needed restoring.');
+  }
+
+  // Flip status via the raw config object.
+  $config_factory = \Drupal::configFactory();
+  foreach ($ids as $id) {
+    $config_factory->getEditable('google_tag.container.' . $id)->set('status', FALSE)->save();
+  }
+  \Drupal::state()->delete('sitenow_disabled_google_tag_containers');
+
+  return t('Restored disabled status for @count container(s).', ['@count' => count($ids)]);
+}
+
+/**
+ * Trim whitespace from google_tag container config names and labels.
+ */
+function sitenow_update_10040() {
+  $config_factory = \Drupal::configFactory();
+  $db = \Drupal::database();
+
+  // Load config entries directly to find any with whitespace in the name.
+  $result = $db->query("SELECT name FROM config WHERE name LIKE 'google_tag.container.%'");
+  $updated = 0;
+
+  foreach ($result as $row) {
+    $config_name = $row->name;
+    // Extract the container ID from the config name.
+    $id = str_replace('google_tag.container.', '', $config_name);
+    $trimmed_id = trim($id);
+
+    // Skip if no trimming needed.
+    if ($id === $trimmed_id) {
+      continue;
+    }
+
+    // Load the old config data.
+    $old_config = $config_factory->get($config_name);
+    $data = $old_config->getRawData();
+
+    // Update the ID and label fields.
+    $data['id'] = $trimmed_id;
+    if (isset($data['label'])) {
+      $data['label'] = trim($data['label']);
+    }
+
+    // Delete the old config entry.
+    $config_factory->getEditable($config_name)->delete();
+
+    // Create the new config entry with trimmed ID.
+    $config_factory->getEditable('google_tag.container.' . $trimmed_id)
+      ->setData($data)
+      ->save();
+
+    $updated++;
+  }
+
+  return t('Trimmed whitespace from @count container(s).', ['@count' => $updated]);
+}
+
+/**
+ * Remove the retired UI Icons backport module from existing sites.
+ */
+function sitenow_update_10041() {
+  $extension = \Drupal::configFactory()->getEditable('core.extension');
+  if ($extension->get('module.ui_icons_backport') === NULL) {
+    return t('UI Icons backport was not installed.');
+  }
+
+  // UI Icons 2.0 removes this Drupal 11.0-only submodule. Its code is already
+  // absent, so remove the installed-module state before config import.
+  $extension->clear('module.ui_icons_backport')->save(TRUE);
+  \Drupal::keyValue('system.schema')->delete('ui_icons_backport');
+
+  return t('Removed the retired UI Icons backport module state.');
+}
+
+/**
+ * Cast display_search_all_uiowa to the boolean its schema declares.
+ */
+function sitenow_update_10042() {
+  $search = \Drupal::configFactory()->getEditable('uiowa_search.settings');
+  if ($search->isNew()) {
+    return t('uiowa_search.settings does not exist.');
+  }
+
+  // Saving casts each value to its schema type.
+  $search->save();
+
+  return t('Re-saved uiowa_search.settings.');
+}
+
+/**
+ * Cast remove_yearmonth_slug to the boolean its schema declares.
+ */
+function sitenow_update_10043() {
+  $articles = \Drupal::configFactory()->getEditable('sitenow_articles.settings');
+  if ($articles->isNew()) {
+    return t('sitenow_articles.settings does not exist.');
+  }
+
+  // Saving casts each value to its schema type.
+  $articles->save();
+
+  return t('Re-saved sitenow_articles.settings.');
+}
+
+/**
+ * Remove orphaned Rabbit Hole field definitions left by uninstalling rh_*.
+ */
+function sitenow_update_10044() {
+  $repository = \Drupal::service('entity.last_installed_schema.repository');
+  $module_handler = \Drupal::moduleHandler();
+  $schema_data = \Drupal::keyValue('entity.storage_schema.sql');
+  $removed = [];
+
+  // Uninstalling rh_node left rh_redirect in the installed definitions after
+  // its column was dropped, so entity storage queries a missing column.
+  foreach (\Drupal::entityTypeManager()->getDefinitions() as $entity_type_id => $entity_type) {
+    foreach ($repository->getLastInstalledFieldStorageDefinitions($entity_type_id) as $name => $definition) {
+      if (!str_starts_with($name, 'rh_') || $module_handler->moduleExists($definition->getProvider())) {
+        continue;
+      }
+      $repository->deleteLastInstalledFieldStorageDefinition($definition);
+      $schema_data->delete("$entity_type_id.field_schema_data.$name");
+      $removed[] = "$entity_type_id.$name";
+    }
+  }
+
+  if (!$removed) {
+    return t('No orphaned Rabbit Hole field definitions found.');
+  }
+
+  \Drupal::service('entity_field.manager')->clearCachedFieldDefinitions();
+
+  return t('Removed orphaned field definitions: @fields.', ['@fields' => implode(', ', $removed)]);
+}
+
+/**
+ * One-time preservation of existing IDs for accordion collection items.
+ *
+ * The automatic anchor ID for a collection item has
+ * "accordion-item-{block_id}-{delta}". Freeze that value into the
+ * field_unique_id field so existing anchors keep resolving once new items
+ * default to the collection item headline method.
+ */
+function sitenow_update_10045() {
+  $database = \Drupal::database();
+  $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  $paragraph_storage = \Drupal::entityTypeManager()->getStorage('paragraph');
+  $count = 0;
+  $tags = [];
+
+  _update_all_blocks_by_plugin_id('inline_block:uiowa_collection', function (&$component, $block) use ($database, $block_storage, $paragraph_storage, &$count, &$tags) {
+    if (!$block instanceof BlockContentInterface || !$block->id()) {
+      return;
+    }
+
+    // Resolve deltas against the block's default revision, matching how the
+    // current anchor IDs are generated at render time.
+    $current = $block_storage->load($block->id());
+    if (!$current) {
+      return;
+    }
+    $deltas = [];
+    foreach ($current->get('field_uiowa_collection_items')->getValue() as $delta => $item) {
+      $deltas[$item['target_id']] = $delta;
+    }
+
+    foreach ($block->get('field_uiowa_collection_items')->getValue() as $item) {
+      if (empty($item['target_id']) || empty($item['target_revision_id'])) {
+        continue;
+      }
+
+      // Preserve ids for published only, respecting existing values.
+      $paragraph = $paragraph_storage->loadRevision($item['target_revision_id']);
+      if (!$paragraph instanceof ParagraphInterface || !$paragraph->get('field_unique_id')->isEmpty()) {
+        continue;
+      }
+
+      $delta = $deltas[$item['target_id']] ?? 0;
+      $unique_id = 'accordion-item-' . $block->id() . '-' . $delta;
+
+      // Freeze the current anchor ID onto the pinned revision's row.
+      $database->merge('paragraph_revision__field_unique_id')
+        ->keys([
+          'entity_id' => $item['target_id'],
+          'revision_id' => $item['target_revision_id'],
+          'deleted' => 0,
+          'delta' => 0,
+          'langcode' => 'en',
+        ])
+        ->fields([
+          'bundle' => 'uiowa_collection_item',
+          'field_unique_id_value' => $unique_id,
+        ])
+        ->execute();
+
+      $tags[] = 'paragraph:' . $item['target_id'];
+      $tags['block_content:' . $block->id()] = 'block_content:' . $block->id();
+      $count++;
+    }
+  });
+
+  // Invalidate cache so that direct db edits are re-rendered.
+  if ($tags) {
+    Cache::invalidateTags(array_values($tags));
+  }
+
+  \Drupal::logger('sitenow')->notice('Backfilled unique IDs for @count collection items.', ['@count' => $count]);
+
+  return t('Backfilled unique IDs for @count collection items.', ['@count' => $count]);
+}
+
+/**
+ * Uninstall Field UI on Acquia environments ahead of config import.
+ *
+ * Field UI now lives in the local config split only. The deployment runs updb
+ * before cim, so uninstalling here ahead of the normal cim conflicts.
+ */
+function sitenow_update_10046() {
+  if (!getenv('AH_SITE_ENVIRONMENT')) {
+    return t('Not an Acquia environment; Field UI left installed.');
+  }
+
+  if (!\Drupal::moduleHandler()->moduleExists('field_ui')) {
+    return t('Field UI is not installed.');
+  }
+
+  \Drupal::service('module_installer')->uninstall(['field_ui']);
+
+  return t('Uninstalled Field UI.');
+}
+
+/**
+ * Trim whitespace from the Google Tag container IDs.
+ *
+ * Sitenow_update_10040 only trimmed the ends of container IDs, so spaces
+ * elsewhere survived, and it never updated
+ * google_tag.settings:default_google_tag_entity.
+ * Cache tags built from those IDs contain a space and Purge rejects them.
+ */
+function sitenow_update_10047() {
+  $config_factory = \Drupal::configFactory();
+  // Direct edits. Using the config API invalidates and adds to the queue
+  // again causing a runaround.
+  $storage = \Drupal::service('config.storage');
+  $strip = fn($value) => preg_replace('/\s+/', '', $value);
+  $old_ids = [];
+
+  foreach ($config_factory->listAll('google_tag.container.') as $config_name) {
+    $id = substr($config_name, strlen('google_tag.container.'));
+    $clean_id = $strip($id);
+    $clean_name = 'google_tag.container.' . $clean_id;
+    $data = $storage->read($config_name);
+    $tag_ids = $data['tag_container_ids'] ?? [];
+    $clean_tag_ids = array_map($strip, $tag_ids);
+
+    if ($clean_id === $id && $clean_tag_ids === $tag_ids) {
+      continue;
+    }
+
+    $data['id'] = $clean_id;
+    $data['label'] = trim($data['label'] ?? $clean_id);
+    $data['tag_container_ids'] = $clean_tag_ids;
+
+    // Keep any container that already holds the clean name.
+    if ($storage->exists($clean_name)) {
+      $storage->delete($config_name);
+    }
+    else {
+      $storage->rename($config_name, $clean_name);
+      $storage->write($clean_name, $data);
+    }
+    $old_ids[] = $id;
+  }
+
+  $settings = $config_factory->getEditable('google_tag.settings');
+  $default = $settings->get('default_google_tag_entity');
+  if (is_string($default) && $default !== $strip($default)) {
+    $settings->set('default_google_tag_entity', $strip($default))->save();
+    $old_ids[] = $default;
+  }
+
+  if ($old_ids) {
+    $config_factory->reset();
+
+    // Surface any other config that still points at a renamed ID.
+    $database = \Drupal::database();
+    foreach (array_unique($old_ids) as $old_id) {
+      $referrers = $database->select('config', 'c')
+        ->fields('c', ['name'])
+        ->condition('collection', '')
+        ->condition('data', '%' . $database->escapeLike($old_id) . '%', 'LIKE')
+        ->execute()
+        ->fetchCol();
+      if ($referrers) {
+        \Drupal::logger('sitenow')->warning('Config still references renamed Google Tag ID "@id": @names', [
+          '@id' => $old_id,
+          '@names' => implode(', ', $referrers),
+        ]);
+      }
+    }
+  }
+
+  // Drop queued purge items whose tag still contains whitespace, otherwise
+  // they keep failing on every queue run. This runs even when config was
+  // already clean, since the queue can outlive the config fix.
+  $database = \Drupal::database();
+  $purged = 0;
+  if ($database->schema()->tableExists('purge_queue')) {
+    $purged = $database->delete('purge_queue')
+      ->condition('data', 'config:google_tag\\.container\\.[^"]*[[:space:]]', 'REGEXP')
+      ->execute();
+  }
+
+  if (!$old_ids && !$purged) {
+    return t('No Google Tag container IDs or queued purge tags contained whitespace.');
+  }
+
+  return t('Removed whitespace from @count Google Tag ID(s) and @purged queued purge item(s).', [
+    '@count' => count($old_ids),
+    '@purged' => $purged,
+  ]);
+}
+
+/**
+ * Remove webform CSS and attribute values that are now restricted.
+ */
+function sitenow_update_10048() {
+  $logger = \Drupal::logger('sitenow');
+  $removed = 0;
+
+  // Webform settings that non-admins can no longer set.
+  $setting_keys = [
+    'form_attributes',
+    'preview_attributes',
+    'form_access_denied_attributes',
+    'submission_access_denied_attributes',
+    'confirmation_attributes',
+    'confirmation_back_attributes',
+    'share_page_body_attributes',
+  ];
+
+  // Element properties that non-admins can no longer set.
+  $element_keys = [
+    '#summary_attributes',
+    '#title_attributes',
+    '#format_attributes',
+    '#button__attributes',
+    '#submit__attributes',
+    '#reset__attributes',
+    '#delete__attributes',
+    '#draft__attributes',
+    '#wizard_prev__attributes',
+    '#wizard_next__attributes',
+    '#preview_prev__attributes',
+    '#preview_next__attributes',
+    '#update__attributes',
+  ];
+
+  $remove = function (Webform $webform, string $where, array $values) use ($logger, &$removed) {
+    foreach ($values as $key => $value) {
+      $logger->notice('Removed webform @webform @where @key: @value', [
+        '@webform' => $webform->id(),
+        '@where' => $where,
+        '@key' => $key,
+        '@value' => json_encode($value),
+      ]);
+      $removed++;
+    }
+  };
+
+  foreach (Webform::loadMultiple() as $webform) {
+    $settings = array_filter(array_intersect_key($webform->getSettings(), array_flip($setting_keys)));
+    $before = $removed;
+    $remove($webform, 'setting', $settings);
+    foreach (array_keys($settings) as $key) {
+      $webform->setSetting($key, []);
+    }
+
+    foreach ($webform->getElementsDecodedAndFlattened() as $key => $properties) {
+      $stale = array_filter(array_intersect_key($properties, array_flip($element_keys)));
+      if ($stale) {
+        $remove($webform, "element $key", $stale);
+        $properties = array_diff_key($properties, $stale);
+        // Preserve full-width submit buttons with the supported option.
+        $submit_style = str_replace(' ', '', $stale['#submit__attributes']['style'] ?? '');
+        if (str_contains($submit_style, 'width:100%')) {
+          $properties['#submit__full_width'] = TRUE;
+        }
+        $webform->setElementProperties($key, $properties);
+      }
+    }
+
+    if ($removed > $before) {
+      $webform->save();
+    }
+  }
+
+  return t('Removed @count webform attribute value(s).', ['@count' => $removed]);
 }

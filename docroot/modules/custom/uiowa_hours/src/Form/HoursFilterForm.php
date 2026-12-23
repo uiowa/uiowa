@@ -201,7 +201,7 @@ class HoursFilterForm extends FormBase {
         '#headline' => [
           'headline_text' => $this->t('@start@end', [
             '@start' => \Drupal::service('date_ap_style.formatter')->formatTimestamp($start, ['always_display_year' => 1, 'display_time' => 0]),
-            '@end' => $end === $start ? NULL : ' - ' . \Drupal::service('date_ap_style.formatter')->formatTimestamp($end, ['always_display_year' => 1, 'display_time' => 0]),
+            '@end' => $end === $start ? '' : ' - ' . \Drupal::service('date_ap_style.formatter')->formatTimestamp($end, ['always_display_year' => 1, 'display_time' => 0]),
           ]),
           'headline_level' => $block_config['child_heading_size'],
           'headline_class' => 'headline headline--serif',
@@ -232,7 +232,7 @@ class HoursFilterForm extends FormBase {
           '#headline' => [
             'headline_text' => $this->t('@start@end', [
               '@start' => \Drupal::service('date_ap_style.formatter')->formatTimestamp($start, ['always_display_year' => 1, 'display_time' => 0]),
-              '@end' => $end === $start ? NULL : ' - ' . \Drupal::service('date_ap_style.formatter')->formatTimestamp($end, ['always_display_year' => 1, 'display_time' => 0]),
+              '@end' => $end === $start ? '' : ' - ' . \Drupal::service('date_ap_style.formatter')->formatTimestamp($end, ['always_display_year' => 1, 'display_time' => 0]),
             ]),
             'headline_level' => $block_config['child_heading_size'],
             'headline_class' => 'headline headline--serif',

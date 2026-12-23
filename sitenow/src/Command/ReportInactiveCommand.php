@@ -2,9 +2,10 @@
 
 namespace SiteNow\Command;
 
+use SiteNow\Process\FleetRunner;
 use SiteNow\Report\CsvWriter;
-use SiteNow\Report\DrushRunner;
 use SiteNow\Report\FleetDomains;
+use SiteNow\Traits\DescribesDrushFailures;
 use SiteNow\Traits\ParsesListOptions;
 use SiteNow\Traits\SiteNowCommandsTrait;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -16,6 +17,11 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Reports SiteNow sites with no recent content revision or user login.
+ *
+ * One row per site in the manifest. Each site answers two questions, so the
+ * fleet runs twice: once for the latest non-admin node revision, once for the
+ * latest non-admin login. A site that fails a query reports N/A for that
+ * column rather than dropping out of the report.
  */
 #[AsCommand(
   name: 'report:inactive',
@@ -26,12 +32,14 @@ class ReportInactiveCommand extends Command {
 
   use SiteNowCommandsTrait;
   use ParsesListOptions;
+  use DescribesDrushFailures;
 
   /**
    * Constructs the command.
    *
    * @param string $repoRoot
-   *   Absolute path to the repository root. Used for the CSV export location.
+   *   Absolute path to the repository root.
+   *   Locates sitenow/manifest.yml and the CSV export location.
    */
   public function __construct(
     private string $repoRoot = '',
@@ -44,9 +52,11 @@ class ReportInactiveCommand extends Command {
    */
   protected function configure(): void {
     $this
-      ->addOption('apps', NULL, InputOption::VALUE_REQUIRED, 'Comma-separated app names to filter by (e.g. uiowa,uiowa03).', '')
+      ->addOption('apps', NULL, InputOption::VALUE_REQUIRED, 'Comma-separated app names to filter by (e.g. uiowa,uiowa03). Defaults to all apps; pinned to the running application on Acquia Cloud.', '')
+      ->addOption('exclude', NULL, InputOption::VALUE_REQUIRED, 'Comma-separated site domains to skip.', '')
       ->addOption('threshold', NULL, InputOption::VALUE_REQUIRED, 'Inactivity threshold (e.g. "1 year", "6 months").', '1 year')
-      ->addOption('export', NULL, InputOption::VALUE_NONE, 'Export results to a CSV file at the repository root.');
+      ->addOption('export', NULL, InputOption::VALUE_NONE, 'Export results to a CSV file at the repository root.')
+      ->addOption('domains', NULL, InputOption::VALUE_NONE, 'Add a launch status column (Live / In Progress) by cross-checking Acquia Cloud for a registered domain. Requires Acquia credentials.');
   }
 
   /**
@@ -56,15 +66,9 @@ class ReportInactiveCommand extends Command {
     $io = new SymfonyStyle($input, $output);
     $err = $io->getErrorStyle();
 
-    if (!$this->requireDdev($io, $this->getName())) {
-      return Command::FAILURE;
-    }
-    if (!$this->requireSshAgent($io)) {
-      return Command::FAILURE;
-    }
-
     $now = time();
     $target_apps = $this->parseList($input->getOption('apps'));
+    $exclude = $this->parseList($input->getOption('exclude'));
     $export = (bool) $input->getOption('export');
 
     $threshold = trim($input->getOption('threshold'));
@@ -74,59 +78,173 @@ class ReportInactiveCommand extends Command {
       return Command::FAILURE;
     }
 
-    $headers = ['Application', 'URL', 'Days Since Revision', 'Days Since Login', "Login Inactive: {$threshold}"];
-
-    $client = $this->requireAcquiaClient($io);
-    if ($client === NULL) {
+    $target_apps = $this->restrictToRunningApp($target_apps, $err);
+    if ($target_apps === NULL) {
       return Command::FAILURE;
     }
 
-    $err->writeln('<comment>Fetching domains from Acquia Cloud API...</comment>');
+    $runner = new FleetRunner($this->repoRoot);
+    try {
+      $selection = $runner->select($target_apps, $exclude);
+    }
+    catch (\RuntimeException $e) {
+      $err->error($e->getMessage());
+      return Command::FAILURE;
+    }
 
-    $applications = $this->getSortedApplications($client);
-    $fleet = new FleetDomains($client);
-    $runner = new DrushRunner();
+    $site_count = array_sum(array_map('count', $selection));
+    if ($site_count === 0) {
+      $err->error('No sites matched the selection.');
+      return Command::FAILURE;
+    }
 
-    $writer = $export ? new CsvWriter($this->repoRoot, 'SiteNow-Inactive-Report', $headers) : NULL;
+    // Last precondition checked, so that a mistyped option or app name reports
+    // itself rather than an unrelated SSH error. Only the remote jobs need an
+    // agent: sites on this application's own environment run local drush.
+    if ($runner->hasRemoteJobs($selection, 'prod') && !$this->requireSshAgent($io)) {
+      return Command::FAILURE;
+    }
+
+    $show_domains = (bool) $input->getOption('domains');
+    $live_domains = [];
+    if ($show_domains) {
+      $client = $this->requireAcquiaClient($io);
+      if ($client === NULL) {
+        return Command::FAILURE;
+      }
+
+      $err->writeln('<comment>Checking registered domains on Acquia Cloud...</comment>');
+      $applications = $this->getSortedApplications($client);
+      $fleet = new FleetDomains($client, $this->repoRoot);
+      foreach ($fleet->iterate($applications, array_keys($selection), ['prod']) as $row) {
+        $live_domains[$row['app']][$row['domain']] = TRUE;
+      }
+    }
+
+    $headers = ['Application',
+      'URL',
+    ];
+    if ($show_domains) {
+      $headers[] = 'Launch Status';
+    }
+    $headers = array_merge($headers, [
+      'Days Since Revision',
+      'Days Since Login',
+      "Login Inactive: {$threshold}",
+      'Site Mail',
+      'Webmasters',
+    ]);
+
+    $err->writeln("<comment>Checking last revision on {$site_count} sites...</comment>");
+    $revisions = $runner->run($selection, [
+      'sqlq',
+      'SELECT MAX(revision_timestamp) FROM node_revision WHERE revision_uid != 1',
+      '--no-interaction',
+    ], 'prod', NULL, $this->progress($err, 'revision'));
+
+    $err->writeln("<comment>Checking last login on {$site_count} sites...</comment>");
+    $logins = $runner->run($selection, [
+      'users:list',
+      '--no-roles=administrator',
+      '--format=json',
+      '--no-interaction',
+    ], 'prod', NULL, $this->progress($err, 'login'));
+    $site_mails = $runner->run($selection, [
+      'cget',
+      'system.site',
+      'mail',
+      '--format=string',
+    ], 'prod', NULL, $this->progress($err, 'mail'));
+
+    $writer = $export ? new CsvWriter($this->repoRoot, 'SiteNow-Inactive-Report', $headers, [
+      $target_apps ? implode('+', $target_apps) : 'all-apps',
+      $threshold,
+    ]) : NULL;
     $rows = [];
 
-    foreach ($fleet->iterate($applications, $target_apps, ['prod'], function (string $app_name) use ($err) {
-      $err->writeln("Processing {$app_name}...");
-    }) as $site) {
-      $domain = $site['domain'];
-      $err->writeln("  Checking {$domain}...");
+    // Walked in manifest order rather than completion order, so the report
+    // reads the same whichever site the pool happens to finish first.
+    foreach ($selection as $app_name => $domains) {
+      foreach ($domains as $domain) {
+        $last_revision = $this->parseLastRevision($revisions[$domain]['output'], $revisions[$domain]['exit']);
+        if ($last_revision === FALSE) {
+          $days_since_revision = 'N/A';
+        }
+        elseif ($last_revision === NULL) {
+          $days_since_revision = 'Never';
+        }
+        else {
+          $days_since_revision = ceil(($now - $last_revision) / 86400);
+        }
 
-      $last_revision = $this->getLastContentRevision($runner, $domain);
-      if ($last_revision === FALSE) {
-        $days_since_revision = 'N/A';
-      }
-      elseif ($last_revision === NULL) {
-        $days_since_revision = 'Never';
-      }
-      else {
-        $days_since_revision = ceil(($now - $last_revision) / 86400);
-      }
+        $users = $this->cleanUserList($logins[$domain]['output'], $logins[$domain]['exit']);
 
-      $last_login = $this->getLastUserLogin($runner, $domain);
-      if ($last_login === FALSE) {
-        $days_since_login = 'N/A';
-        $status = 'Error';
-      }
-      elseif ($last_login === NULL) {
-        $days_since_login = 'Never';
-        $status = 'Inactive';
-      }
-      else {
-        $days_since_login = ceil(($now - $last_login) / 86400);
-        $status = ($last_login < $cutoff) ? 'Inactive' : 'Active';
-      }
+        // If we don't have an array of users,
+        // just pass the value forward to last_login
+        // for error handling.
+        if (!is_array($users)) {
+          $last_login = $users;
+        }
+        else {
+          $last_login = $this->parseLastLogin($users);
+        }
+        if ($last_login === FALSE) {
+          $days_since_login = 'N/A';
+          $status = 'Error';
+        }
+        elseif ($last_login === NULL) {
+          $days_since_login = 'Never';
+          $status = 'Inactive';
+        }
+        else {
+          $days_since_login = ceil(($now - $last_login) / 86400);
+          $status = ($last_login < $cutoff) ? 'Inactive' : 'Active';
+        }
 
-      $row = [$site['app'], $domain, $days_since_revision, $days_since_login, $status];
-      if ($writer) {
-        $writer->writeRow($row);
-      }
-      else {
-        $rows[] = $row;
+        // For determining webmasters, a NULL users means
+        // there was no users data. FALSE means there was an error.
+        // An array means we have a list of users for the site.
+        if (is_null($users)) {
+          $webmaster_output = 'None';
+          $webmaster_display = 'None';
+        }
+        elseif ($users === FALSE) {
+          $webmaster_output = 'Errored';
+          $webmaster_display = 'Errored';
+        }
+        else {
+          $webmasters = $this->filterUsers($users);
+          // At this point, if we still don't have webmasters,
+          // label as "N/A" distinct from empty, for possible debugging.
+          // Additionally filter out webmasters who don't have an email.
+          $webmaster_mails = array_filter(array_column($webmasters, 'mail'));
+          $webmaster_output = $webmaster_mails ? implode(',', $webmaster_mails) : 'N/A';
+          // Make a display version that outputs on new lines to help
+          // with keeping things clean in the terminal.
+          $webmaster_display = $webmaster_mails ? implode("\n", $webmaster_mails) : 'N/A';
+        }
+
+        if ($site_mails[$domain]['exit'] !== 0 || empty($site_mails[$domain]['output'])) {
+          $site_mail = FALSE;
+        }
+        else {
+          $site_mail = $site_mails[$domain]['output'];
+          $site_mail = trim($site_mail);
+        }
+        $site_mail_output = ($site_mail) ?: 'N/A';
+
+        $row = [$app_name, $domain];
+        if ($show_domains) {
+          $row[] = $this->isLive($domain, $app_name, $live_domains) ? 'Live' : 'In Progress';
+        }
+        if ($writer) {
+          array_push($row, $days_since_revision, $days_since_login, $status, $site_mail_output, $webmaster_output);
+          $writer->writeRow($row);
+        }
+        else {
+          array_push($row, $days_since_revision, $days_since_login, $status, $site_mail_output, $webmaster_display);
+          $rows[] = $row;
+        }
       }
     }
 
@@ -134,43 +252,81 @@ class ReportInactiveCommand extends Command {
       $io->success("Results exported to {$writer->getPath()}");
     }
     else {
-      $io->table($headers, $rows);
+      // Bound the Webmasters column so a site with many addresses wraps
+      // within its cell instead of stretching the whole table past the
+      // terminal width.
+      $table = $io->createTable();
+      $table->setHeaders($headers);
+      $table->setRows($rows);
+      $table->setColumnMaxWidth(count($headers) - 1, 40);
+      $table->render();
     }
 
     return Command::SUCCESS;
   }
 
   /**
-   * Get the last non-admin user login timestamp via drush alias (prod).
+   * Build the per-pass progress callback.
    *
-   * @param \SiteNow\Report\DrushRunner $runner
-   *   The drush runner.
-   * @param string $multisite
-   *   The multisite domain.
+   * The pool retries failures and reports progress per attempt, so a line here
+   * describes one attempt, not the site's outcome: a site that fails its first
+   * attempt and succeeds on retry still gets a real value in the report. The
+   * query name is included because a site is asked two separate questions and
+   * can fail either one.
    *
-   * @return int|null|false
-   *   Unix timestamp if found, NULL if no login data, FALSE on a query error.
+   * @param \Symfony\Component\Console\Output\OutputInterface $err
+   *   The error output failures are reported on.
+   * @param string $query
+   *   The name of the query being run, e.g. 'login'.
+   *
+   * @return callable
+   *   A ProcessPool progress callback.
    */
-  protected function getLastUserLogin(DrushRunner $runner, string $multisite): int|null|false {
-    $alias = $this->getDrushAlias($multisite) . '.prod';
-    $result = $runner->run($alias, ['users:list', '--no-roles=administrator', '--format=json', '--no-interaction']);
-
-    return $this->parseLastLogin($result['output'], $result['exit']);
+  protected function progress(OutputInterface $err, string $query): callable {
+    return function (int $done, int $total, ?string $key, ?array $result) use ($err, $query) {
+      if ($key === NULL || $result === NULL) {
+        return;
+      }
+      if ($result['exit'] !== 0) {
+        $err->writeln("<error>✖</error> [{$done}/{$total}] {$query} attempt failed: {$key} — " . $this->failureReason($result));
+      }
+    };
   }
 
   /**
-   * Parse `users:list --format=json` output into the latest login timestamp.
+   * Determine whether a site's manifest domain is registered on Acquia.
+   *
+   * A newly provisioned site only has internal domains,
+   * and should be considered "in progress" and otherwise
+   * not "live" until its manifest domain has been added.
+   *
+   * @param string $domain
+   *   The site's manifest domain.
+   * @param string $app
+   *   The application the site belongs to.
+   * @param array<string, array<string, bool>> $live_domains
+   *   Registered domains per app, keyed as built from FleetDomains::iterate().
+   *
+   * @return bool
+   *   TRUE if the domain is registered on the app's prod environment.
+   */
+  protected function isLive(string $domain, string $app, array $live_domains): bool {
+    return isset($live_domains[$app][$domain]);
+  }
+
+  /**
+   * Clean `users:list --format=json` output for easier processing.
    *
    * @param string $output
    *   The drush stdout.
    * @param int $exit_code
    *   The drush exit code.
    *
-   * @return int|null|false
-   *   Latest non-admin login timestamp, NULL when there is no login data, or
+   * @return array|null|false
+   *   The decoded user list keyed by uid, NULL when there is no user data, or
    *   FALSE on a non-zero exit or unparseable output.
    */
-  protected function parseLastLogin(string $output, int $exit_code): int|null|false {
+  protected function cleanUserList(string $output, int $exit_code): array|null|false {
     if ($exit_code !== 0 || trim($output) === '') {
       return FALSE;
     }
@@ -187,7 +343,19 @@ class ReportInactiveCommand extends Command {
     if (!is_array($users) || empty($users)) {
       return NULL;
     }
+    return $users;
+  }
 
+  /**
+   * Parse `users:list --format=json` output into the latest login timestamp.
+   *
+   * @param array $users
+   *   The decoded user list, as returned by cleanUserList().
+   *
+   * @return int|null
+   *   Latest non-admin login timestamp, or NULL when there is no login data.
+   */
+  protected function parseLastLogin(array $users): int|null {
     $latest_login = NULL;
     $floor = strtotime('2000-01-01');
 
@@ -210,25 +378,39 @@ class ReportInactiveCommand extends Command {
   }
 
   /**
-   * Get the timestamp of the last non-admin node revision via drush (prod).
+   * Filter `users:list --format=json` on the provided roles list.
    *
-   * @param \SiteNow\Report\DrushRunner $runner
-   *   The drush runner.
-   * @param string $multisite
-   *   The multisite domain.
+   * @param array $users
+   *   The decoded user list, as returned by cleanUserList().
+   * @param array $roles
+   *   The roles on which to filter.
    *
-   * @return int|null|false
-   *   Unix timestamp if found, NULL if no revisions, FALSE on a query error.
+   * @return array
+   *   The users which have at least one of the given roles.
    */
-  protected function getLastContentRevision(DrushRunner $runner, string $multisite): int|null|false {
-    $alias = $this->getDrushAlias($multisite) . '.prod';
-    $result = $runner->run($alias, [
-      'sqlq',
-      'SELECT MAX(revision_timestamp) FROM node_revision WHERE revision_uid != 1',
-      '--no-interaction',
-    ]);
-
-    return $this->parseLastRevision($result['output'], $result['exit']);
+  protected function filterUsers(array $users, array $roles = ['webmaster']): array {
+    $user_list = [];
+    foreach ($users as $user) {
+      if (isset($user['uid']) && $user['uid'] == 1) {
+        continue;
+      }
+      if (isset($user['status']) && $user['status'] !== 'active') {
+        continue;
+      }
+      if (!isset($user['roles'])) {
+        continue;
+      }
+      // Filter out empty or unusable, dummy email addresses.
+      if (empty($user['mail']) ||
+        str_starts_with($user['mail'], 'email_') ||
+        str_starts_with($user['mail'], 'user+')) {
+        continue;
+      }
+      if (!empty(array_intersect($roles, $user['roles']))) {
+        $user_list[] = $user;
+      }
+    }
+    return $user_list;
   }
 
   /**

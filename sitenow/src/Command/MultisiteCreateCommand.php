@@ -3,10 +3,10 @@
 namespace SiteNow\Command;
 
 use AcquiaCloudApi\Connector\Client;
+use SiteNow\Acquia\CloudApi;
 use SiteNow\Config\Applications;
-use SiteNow\Operation\CloudDbCreate;
-use SiteNow\Operation\ManifestUpdate;
-use SiteNow\Operation\SitesPhpUpdate;
+use SiteNow\Config\Manifest;
+use SiteNow\Config\SitesPhp;
 use SiteNow\Plan\Check;
 use SiteNow\Plan\CheckResult;
 use SiteNow\Plan\CheckStatus;
@@ -14,6 +14,7 @@ use SiteNow\Plan\CommonChecks;
 use SiteNow\Plan\Plan;
 use SiteNow\Plan\PlanTrait;
 use SiteNow\Traits\SiteNowCommandsTrait;
+use SiteNow\Utility\Multisite;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\ProgressBar;
@@ -26,7 +27,6 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
-use Uiowa\Multisite;
 
 /**
  * Creates a new SiteNow multisite.
@@ -75,8 +75,8 @@ class MultisiteCreateCommand extends Command {
       ->addOption('requester', NULL, InputOption::VALUE_REQUIRED, 'The HawkID of the original requester.')
       ->addOption('split', NULL, InputOption::VALUE_REQUIRED, 'Config split(s) to activate. Comma-separate multiple values.')
       ->addOption('site-name', NULL, InputOption::VALUE_REQUIRED, 'The desired site name.')
-      ->addOption('dry-run', NULL, InputOption::VALUE_NONE, 'Show plan and exit; no side effects.')
-      ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Apply without prompting. Blocked by any WARN.')
+      ->addOption('dry-run', NULL, InputOption::VALUE_NONE, 'Report what would be created and exit, changing nothing.')
+      ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Create without prompting. Refused if anything came back as a warning.')
       ->addOption('app', NULL, InputOption::VALUE_REQUIRED, 'Override the target Acquia application.');
   }
 
@@ -120,9 +120,9 @@ class MultisiteCreateCommand extends Command {
     $root = $this->repoRoot;
     $title = "multisite:create {$host}";
 
-    $umc_keys = ['no-commit', 'no-db', 'requester', 'split', 'site-name', 'dry-run', 'yes', 'app'];
+    $flag_keys = ['no-commit', 'no-db', 'requester', 'split', 'site-name', 'dry-run', 'yes', 'app'];
     $flags = array_filter(
-      array_intersect_key($options, array_flip($umc_keys)),
+      array_intersect_key($options, array_flip($flag_keys)),
       fn($v) => $v !== NULL && $v !== FALSE && $v !== ''
     );
 
@@ -191,8 +191,8 @@ class MultisiteCreateCommand extends Command {
     }
 
     // SSL coverage is the only live API query.
-    $creds = $this->getAcquiaCredentials();
-    $client = $this->getAcquiaCloudApiClient($creds['key'], $creds['secret']);
+    $acquia = $this->credentials()->acquia();
+    $client = $this->getAcquiaCloudApiClient($acquia['key'], $acquia['secret']);
     $ssl_parts = Multisite::getSslParts($host);
     $coverage = $this->gatherSslCoverage($io, $client, array_column($candidates, 'uuid', 'name'), $ssl_parts);
     foreach ($coverage as $name => $ssl) {
@@ -210,10 +210,10 @@ class MultisiteCreateCommand extends Command {
     ];
 
     if (empty($options['no-commit'])) {
-      $branch_process = new Process(['git', 'rev-parse', '--abbrev-ref', 'HEAD']);
-      $branch_process->run();
-      $branch = trim($branch_process->getOutput());
-      $checks = array_merge($checks, $this->gitChecks($branch, !empty($options['dry-run'])));
+      $checks = array_merge(
+        $checks,
+        $this->gitChecks($this->currentBranch(), !empty($options['dry-run']))
+      );
     }
 
     $validation = $this->mergeValidation($validation, $this->runChecks($checks));
@@ -230,7 +230,7 @@ class MultisiteCreateCommand extends Command {
     }
 
     $context = ['app' => $app, 'app_candidates' => $candidates];
-    $summary = $this->summary($app, $input);
+    $summary = $this->summary($app, $input, $options);
     $plan = new Plan($title, $input, $validation, $summary, $context);
 
     // A failed plan carries the decision only; skip building the steps that
@@ -295,8 +295,7 @@ class MultisiteCreateCommand extends Command {
    *   Site counts keyed by application name.
    */
   private function siteCountsByApp(string $root): array {
-    $path = "{$root}/blt/manifest.yml";
-    $manifest = file_exists($path) ? (Yaml::parseFile($path) ?? []) : [];
+    $manifest = (new Manifest(Manifest::defaultPath($root)))->all();
     return array_map(fn($sites) => is_array($sites) ? count($sites) : 0, $manifest);
   }
 
@@ -404,25 +403,37 @@ class MultisiteCreateCommand extends Command {
   }
 
   /**
-   * Assembles the application and database rows for the plan header.
+   * Assembles the application, database, and site rows for the plan header.
    *
    * @param array|null $app
    *   The selected application facts, or NULL when unresolved.
    * @param array $input
    *   Normalized command input.
+   * @param array $options
+   *   Command options. Reads 'site-name', 'requester', and 'split'.
    *
    * @return array
    *   Array of ['label' => string, 'value' => string] rows.
    */
-  private function summary(?array $app, array $input): array {
+  protected function summary(?array $app, array $input, array $options): array {
     if (!$app) {
       return [];
     }
-    return [
+    $summary = [
       ['label' => 'Application', 'value' => $app['name']],
       ['label' => 'Database', 'value' => $input['db'] ?? 'n/a'],
       ['label' => 'Reason', 'value' => $app['reasoning'] ?? ''],
     ];
+    if (!empty($options['site-name'])) {
+      $summary[] = ['label' => 'Site name', 'value' => $options['site-name']];
+    }
+    if (!empty($options['requester'])) {
+      $summary[] = ['label' => 'Requester', 'value' => $options['requester']];
+    }
+    if (!empty($options['split'])) {
+      $summary[] = ['label' => 'Config split', 'value' => $options['split']];
+    }
+    return $summary;
   }
 
   /**
@@ -467,11 +478,11 @@ class MultisiteCreateCommand extends Command {
     $drush_alias['prod']['uri'] = $host;
     $drush_alias['prod']['paths']['files'] = $files_path;
 
-    $blt = $this->buildSiteConfig($host, $id, $db, $local, $prod_domain, $options);
+    $config = $this->buildSiteConfig($host, $id, $db, $local, $options);
 
     // settings.php include: on Acquia, load the per-environment DB credentials,
-    // then BLT's settings. Replaces the bare BLT require the copied file ships
-    // with (see the patch step below).
+    // then Acquia Drupal Recommended Settings. Replaces the bare DRS require
+    // the copied file ships with (see the patch step below).
     $acquia_block = <<<EOD
 \$ah_group = getenv('AH_SITE_GROUP');
 
@@ -479,20 +490,20 @@ if (file_exists('/var/www/site-php')) {
   require "/var/www/site-php/{\$ah_group}/{$db}-settings.inc";
 }
 
-require DRUPAL_ROOT . "/../vendor/acquia/blt/settings/blt.settings.php";
+require DRUPAL_ROOT . "/../vendor/acquia/drupal-recommended-settings/settings/acquia-recommended.settings.php";
 EOD;
 
     // Steps run in order; the commit comes last so it captures every
     // generated file.
     if (empty($options['no-db'])) {
-      $creds = $this->getAcquiaCredentials();
-      $client = $this->getAcquiaCloudApiClient($creds['key'], $creds['secret']);
+      $acquia = $this->credentials()->acquia();
+      $client = $this->getAcquiaCloudApiClient($acquia['key'], $acquia['secret']);
       $uuid = $app['uuid'];
       $app_name = $app['name'];
       $plan->addStep(
         "Create cloud DB <info>{$db}</info> on <info>{$app_name}</info>",
         function (SymfonyStyle $io) use ($client, $uuid, $app_name, $db) {
-          (new CloudDbCreate($client, $uuid, $app_name, $db))->run();
+          (new CloudApi($client))->createDatabase($uuid, $app_name, $db);
           $io->writeln("  Database <info>{$db}</info> is being created on <info>{$app_name}</info>.");
         }
       );
@@ -518,11 +529,11 @@ EOD;
     $plan->addStep(
       "Patch <info>settings.php</info> with Acquia DB include for <info>{$db}</info>",
       function () use ($fs, $settings_path, $acquia_block) {
-        $from = 'require DRUPAL_ROOT . "/../vendor/acquia/blt/settings/blt.settings.php";' . "\n";
+        $from = 'require DRUPAL_ROOT . "/../vendor/acquia/drupal-recommended-settings/settings/acquia-recommended.settings.php";' . "\n";
         $to = $acquia_block . "\n";
         $contents = (string) file_get_contents($settings_path);
         if (!str_contains($contents, $from)) {
-          throw new \RuntimeException("Expected BLT require line not found in {$settings_path}.");
+          throw new \RuntimeException("Expected DRS require line not found in {$settings_path}.");
         }
         $fs->dumpFile($settings_path, str_replace($from, $to, $contents));
       }
@@ -536,11 +547,11 @@ EOD;
       }
     );
 
-    $blt_path = "{$dest}/blt.yml";
+    $drs_config_path = "{$dest}/drs/config.yml";
     $plan->addStep(
-      "Write <info>docroot/sites/{$host}/blt.yml</info>",
-      function () use ($fs, $blt_path, $blt) {
-        $fs->dumpFile($blt_path, Yaml::dump($blt, 10, 2));
+      "Write <info>docroot/sites/{$host}/drs/config.yml</info>",
+      function () use ($fs, $drs_config_path, $config) {
+        $fs->dumpFile($drs_config_path, Yaml::dump($config, 10, 2));
       }
     );
 
@@ -548,29 +559,29 @@ EOD;
     $plan->addStep(
       "Append <info>sites.php</info> directory aliases for <info>{$host}</info>",
       function () use ($sites_php, $host, $local, $dev, $test, $prod_domain) {
-        (new SitesPhpUpdate($sites_php, $host, $local, $dev, $test, $prod_domain))->run();
+        (new SitesPhp($sites_php))->addAliases($host, [$local, $dev, $test, $prod_domain]);
       }
     );
 
-    $manifest_path = "{$root}/blt/manifest.yml";
+    $manifest_path = Manifest::defaultPath($root);
     $app_name = $app['name'];
     $plan->addStep(
-      "Update <info>blt/manifest.yml</info> (app: <info>{$app_name}</info>)",
+      "Update <info>" . Manifest::RELATIVE_PATH . "</info> (app: <info>{$app_name}</info>)",
       function () use ($manifest_path, $app_name, $host) {
-        (new ManifestUpdate($manifest_path, $app_name, $host))->run();
+        (new Manifest($manifest_path))->addSite($app_name, $host);
       }
     );
 
     $plan->addStep(
-      'Run <info>blt:init:settings</info> to generate local settings files',
+      'Run <info>drush settings</info> to generate local settings files',
       function (SymfonyStyle $io) use ($root, $host) {
-        $process = new Process(['./vendor/bin/blt', 'blt:init:settings', "--site={$host}"], $root);
+        $process = new Process(['./vendor/bin/drush', 'settings', "--uri={$host}"], $root);
         $process->setTimeout(NULL);
         $process->run(function ($type, $buffer) use ($io) {
           $io->write($buffer);
         });
         if (!$process->isSuccessful()) {
-          throw new \RuntimeException('blt:init:settings failed.');
+          throw new \RuntimeException('drush settings failed.');
         }
       }
     );
@@ -579,7 +590,7 @@ EOD;
       $message = "Initialize {$host} multisite on {$app_name}";
       $commit_paths = [
         'docroot/sites/sites.php',
-        'blt/manifest.yml',
+        Manifest::RELATIVE_PATH,
         "docroot/sites/{$host}",
         "drush/sites/{$id}.site.yml",
       ];
@@ -602,7 +613,7 @@ EOD;
   }
 
   /**
-   * Assemble the per-site blt.yml configuration array.
+   * Assemble the per-site drs/config.yml configuration array.
    *
    * @param string $host
    *   The multisite host.
@@ -612,16 +623,14 @@ EOD;
    *   The database name.
    * @param string $local
    *   The local internal domain.
-   * @param string $prod_domain
-   *   The prod internal domain, used for the stage_file_proxy origin.
    * @param array $options
    *   Command options. Reads 'requester', 'split', and 'site-name'.
    *
    * @return array
-   *   The per-site blt.yml structure.
+   *   The per-site drs/config.yml structure.
    */
-  protected function buildSiteConfig(string $host, string $id, string $db, string $local, string $prod_domain, array $options): array {
-    $blt = [
+  protected function buildSiteConfig(string $host, string $id, string $db, string $local, array $options): array {
+    $config = [
       'project' => [
         'machine_name' => $id,
         'human_name' => $host,
@@ -629,23 +638,22 @@ EOD;
       ],
       'drush' => ['aliases' => ['local' => 'self', 'remote' => "{$id}.prod"]],
       'drupal' => ['db' => ['database' => $db]],
-      'uiowa' => ['stage_file_proxy' => ['origin' => "https://{$prod_domain}"]],
+      'uiowa' => [],
     ];
 
     if (!empty($options['requester'])) {
-      $blt['uiowa']['requester'] = $options['requester'];
+      $config['uiowa']['requester'] = $options['requester'];
     }
     if (!empty($options['split'])) {
-      // One split is stored as a scalar, multiple as a list, matching the
-      // shape the BLT install hook reads.
+      // SiteInstallCommand reads a scalar or a list.
       $splits = array_map('trim', explode(',', $options['split']));
-      $blt['uiowa']['config']['split'] = count($splits) === 1 ? $splits[0] : $splits;
+      $config['uiowa']['config']['split'] = count($splits) === 1 ? $splits[0] : $splits;
     }
     if (!empty($options['site-name'])) {
-      $blt['uiowa']['site-name'] = $options['site-name'];
+      $config['uiowa']['site-name'] = $options['site-name'];
     }
 
-    return $blt;
+    return $config;
   }
 
   /**
@@ -660,20 +668,14 @@ EOD;
   private function nextSteps(array $options): array {
     // Whether the run will land its own commit decides the first instruction:
     // push the commit, or commit the generated files by hand.
-    if (empty($options['no-commit'])) {
-      $branch_process = new Process(['git', 'rev-parse', '--abbrev-ref', 'HEAD']);
-      $branch_process->run();
-      $branch = trim($branch_process->getOutput());
-      $first = "Push and merge via a pull request: <comment>git push --set-upstream origin {$branch}</comment>";
-    }
-    else {
-      $first = 'Commit the generated files when ready.';
-    }
+    $first = empty($options['no-commit'])
+      ? $this->pushGuidance()
+      : 'Commit the generated files when ready.';
 
     return [
       $first,
       'Coordinate a new release and deploy to test and prod environments.',
-      'Once deployed, run <comment>uiowa:multisite:install</comment> on the appropriate application(s).',
+      'Once deployed, run <comment>sn multisite:install</comment> on the appropriate application(s).',
       'Add multisite domains to Acquia environments as needed.',
     ];
   }
