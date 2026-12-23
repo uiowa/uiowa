@@ -31,7 +31,7 @@ dependencies:
     - node.type.nonprofit_org
   module:
     - address
-    - datetime
+    - date_ap_style
     - entity_reference_revisions
     - layout_builder
     - link
@@ -411,11 +411,21 @@ third_party_settings:
                 entity: layout_builder.entity
                 view_mode: view_mode
               formatter:
-                type: datetime_default
+                type: timestamp_ap_style
                 label: inline
                 settings:
-                  timezone_override: ''
-                  format_type: medium
+                  always_display_year: true
+                  use_today: false
+                  cap_today: false
+                  display_day: false
+                  display_time: false
+                  hide_date: false
+                  time_before_date: false
+                  display_noon_and_midnight: false
+                  capitalize_noon_and_midnight: false
+                  use_all_day: false
+                  timezone: America/Chicago
+                  month_only: false
                 third_party_settings: {  }
             weight: 3
             additional:
@@ -695,11 +705,21 @@ content:
     weight: 112
     region: content
   field_np_board_resolution_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: above
     settings:
-      timezone_override: ''
-      format_type: medium
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: false
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 115
     region: content
@@ -760,11 +780,21 @@ content:
     weight: 102
     region: content
   field_np_expiration_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: above
     settings:
-      timezone_override: ''
-      format_type: medium
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: false
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 119
     region: content
@@ -783,11 +813,21 @@ content:
     weight: 113
     region: content
   field_np_last_training_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: above
     settings:
-      timezone_override: ''
-      format_type: medium
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: false
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 116
     region: content

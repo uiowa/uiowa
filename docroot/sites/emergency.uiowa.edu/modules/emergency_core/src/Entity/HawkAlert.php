@@ -17,7 +17,10 @@ class HawkAlert extends NodeBundleBase implements RendersAsCardInterface {
     parent::buildCard($build);
 
     $created = $this->get('created')->value;
-    $date = \Drupal::service('date.formatter')->format($created, 'short');
+    $date = \Drupal::service('date_ap_style.formatter')->formatTimestamp($created, [
+      'always_display_year' => TRUE,
+      'display_time' => TRUE,
+    ]);
     $build['#subtitle'] = $date;
   }
 

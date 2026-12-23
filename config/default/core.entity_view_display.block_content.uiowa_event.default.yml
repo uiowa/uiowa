@@ -11,7 +11,7 @@ dependencies:
     - field.field.block_content.uiowa_event.field_uiowa_event_location
     - field.field.block_content.uiowa_event.field_uiowa_event_title
   module:
-    - datetime
+    - date_ap_style
     - fontawesome
     - heading
     - linkit
@@ -21,11 +21,21 @@ bundle: uiowa_event
 mode: default
 content:
   field_uiowa_event_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: hidden
     settings:
-      timezone_override: ''
-      format_type: long
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: true
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 4
     region: content

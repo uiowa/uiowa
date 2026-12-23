@@ -554,7 +554,7 @@ class CourseDeadlinesForm extends FormBase {
         if ($data->$key) {
           $deadline_rows[] = [
             $label,
-            date('m/d/Y', strtotime($data->$key)),
+            \Drupal::service('date_ap_style.formatter')->formatTimestamp(strtotime($data->$key)),
           ];
         }
       }

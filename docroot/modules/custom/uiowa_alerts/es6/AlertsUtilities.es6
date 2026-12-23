@@ -75,36 +75,41 @@
       ).map((node) => node.getAttribute('data-drupal-message-id'));
     }
 
+    // Format a date in AP style, pinned to Iowa local time. Matches the
+    // server-side date_ap_style output, e.g. "Sept. 5, 2026, 2 p.m.".
+    static formatApDate(date, displayDay = false) {
+      const parts = {};
+      new Intl.DateTimeFormat('en-US', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: 'America/Chicago',
+      }).formatToParts(date).forEach(({ type, value }) => {
+        parts[type] = value;
+      });
+
+      const months = [
+        'Jan.', 'Feb.', 'March', 'April', 'May', 'June',
+        'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.',
+      ];
+      const day = displayDay ? `${parts.weekday}, ` : '';
+      const minutes = parts.minute === '00' ? '' : `:${parts.minute}`;
+      const meridiem = parts.dayPeriod === 'AM' ? 'a.m.' : 'p.m.';
+
+      return `${day}${months[parts.month - 1]} ${parts.day}, ${parts.year}, ${parts.hour}${minutes} ${meridiem}`;
+    }
+
     // customConfig lets callers override title / body / link to compose
     // alternate Hawk Alert layouts without forking this template.
     static hawkAlertContent(item, customConfig = null) {
-      const date = new Date(item.attributes.date);
-
-      // Pin formatting to Iowa local time.
-      const monthFormatter = new Intl.DateTimeFormat('en-US', {
-        month: 'long',
-        timeZone: 'America/Chicago',
-      });
-      const timeFormatter = new Intl.DateTimeFormat('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZone: 'America/Chicago',
-        hour12: true,
-      });
-      let day = '';
-      if (customConfig?.displayDay) {
-        const dayFormatter = new Intl.DateTimeFormat('en-US', {
-          weekday: 'long',
-          timeZone: 'America/Chicago',
-        });
-        day = dayFormatter.format(date) + ', ';
-      }
-
-      const month = monthFormatter.format(date);
-      const time = timeFormatter
-        .format(date)
-        .replace('AM', 'a.m.')
-        .replace('PM', 'p.m.');
+      const display = AlertsUtilities.formatApDate(
+        new Date(item.attributes.date),
+        customConfig?.displayDay,
+      );
 
       let title = customConfig?.title ?? 'Hawk Alert';
 
@@ -123,7 +128,7 @@
               <span class="hawk-alert-label">${title}</span>
             </span>
           </h2>
-          <p><em><span class="hawk-alert-date">${day}${month} ${date.getDate()}, ${date.getFullYear()} - ${time}</span></em><br /></p>
+          <p><em><span class="hawk-alert-date">${display}</span></em><br /></p>
             ${hawkAlertBody}
             ${emergencyLink}
         </div>
@@ -136,16 +141,7 @@
       const rawDate = item.attributes.date;                  // ISO string from API
       const description = item.attributes.description?.processed ?? ''; // rendered HTML (incl. media)
 
-      const date = new Date(rawDate);
-      const dateFormatter = new Intl.DateTimeFormat('en-US', {
-        year: 'numeric', month: '2-digit', day: '2-digit',
-        timeZone: 'America/Chicago',
-      });
-      const timeFormatter = new Intl.DateTimeFormat('en-US', {
-        hour: 'numeric', minute: '2-digit',
-        timeZone: 'America/Chicago', hour12: true,
-      });
-      const display = `${dateFormatter.format(date)} - ${timeFormatter.format(date)}`;
+      const display = AlertsUtilities.formatApDate(new Date(rawDate));
 
       return `
       <div class="block-margin__top borderless block--word-break card" data-uids-no-link="" data-update-id="hawk-update-${rawDate}">

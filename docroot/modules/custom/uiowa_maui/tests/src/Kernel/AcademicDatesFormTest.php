@@ -16,7 +16,7 @@ class AcademicDatesFormTest extends KernelTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['uiowa_maui'];
+  protected static $modules = ['date_ap_style', 'uiowa_maui'];
 
   /**
    * The MAUI mock.

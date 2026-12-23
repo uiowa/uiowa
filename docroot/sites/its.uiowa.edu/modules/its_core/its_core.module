@@ -20,7 +20,6 @@ use Drupal\its_core\Entity\Service;
 use Drupal\node\NodeInterface;
 use Drupal\paragraphs\Entity\Paragraph;
 use Drupal\sitenow_alerts\Entity\ClosableInterface;
-use Drupal\smart_date\Entity\SmartDateFormat;
 use Drupal\views\ViewExecutable;
 
 /**
@@ -198,11 +197,14 @@ function its_core_alert_email_build($entity) {
   $alert_title = $entity->label();
 
   // Construct date for output.
-  $format = SmartDateFormat::load('compact');
-  $settings = $format->getOptions();
   $start = $entity->get('field_alert_date')->value;
   $end = $entity->get('field_alert_date')->end_value;
-  $date = \Drupal::service('smart_date.manager')->formatSmartDate($start, $end, $settings, NULL, 'string');
+  $date = \Drupal::service('date_ap_style.formatter')->formatRange(['start' => $start, 'end' => $end], [
+    'always_display_year' => TRUE,
+    'display_time' => TRUE,
+    'use_all_day' => TRUE,
+    'separator' => 'endash',
+  ], NULL, NULL, 'smartdate');
 
   $linked_alert_title = Link::fromTextAndUrl($alert_title,
     Url::fromRoute('entity.node.canonical', ['node' => $entity->id()]))->toString();
@@ -552,12 +554,9 @@ function its_core_preprocess_layout__twocol__card_sidebar(&$variables) {
 function its_core_preprocess_field(&$variables, $hook) {
   switch ($variables['element']['#field_name']) {
     case 'field_alert_date':
-      // If we don't have an "end" time or a specified start/text/time
-      // in our start time, it means we have an "ongoing" event,
-      // and we should alter the label.
-      if (!isset($variables['items'][0]['content']['end'])
-        && !isset($variables['items'][0]['content']['start']['#text']['time']['#markup'])
-      ) {
+      // An alert that ends when it starts is "ongoing", so alter the label.
+      $when = $variables['element']['#items']->first();
+      if ($when && $when->value == $when->end_value) {
         $variables['label'] = 'Start time';
       }
       break;

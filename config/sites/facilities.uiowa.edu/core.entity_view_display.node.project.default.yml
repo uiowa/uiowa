@@ -28,7 +28,7 @@ dependencies:
     - field.field.node.project.rabbit_hole__settings
     - node.type.project
   module:
-    - datetime
+    - date_ap_style
     - layout_builder
     - link
     - system
@@ -312,11 +312,21 @@ third_party_settings:
               context_mapping:
                 entity: layout_builder.entity
               formatter:
-                type: datetime_default
+                type: timestamp_ap_style
                 label: above
                 settings:
-                  timezone_override: ''
-                  format_type: medium
+                  always_display_year: true
+                  use_today: false
+                  cap_today: false
+                  display_day: false
+                  display_time: false
+                  hide_date: false
+                  time_before_date: false
+                  display_noon_and_midnight: false
+                  capitalize_noon_and_midnight: false
+                  use_all_day: false
+                  timezone: America/Chicago
+                  month_only: false
                 third_party_settings: {  }
             weight: 10
             additional: {  }
@@ -330,11 +340,21 @@ third_party_settings:
               context_mapping:
                 entity: layout_builder.entity
               formatter:
-                type: datetime_default
+                type: timestamp_ap_style
                 label: above
                 settings:
-                  timezone_override: ''
-                  format_type: medium
+                  always_display_year: true
+                  use_today: false
+                  cap_today: false
+                  display_day: false
+                  display_time: false
+                  hide_date: false
+                  time_before_date: false
+                  display_noon_and_midnight: false
+                  capitalize_noon_and_midnight: false
+                  use_all_day: false
+                  timezone: America/Chicago
+                  month_only: false
                 third_party_settings: {  }
             weight: 11
             additional: {  }
@@ -348,11 +368,21 @@ third_party_settings:
               context_mapping:
                 entity: layout_builder.entity
               formatter:
-                type: datetime_default
+                type: timestamp_ap_style
                 label: above
                 settings:
-                  timezone_override: ''
-                  format_type: medium
+                  always_display_year: true
+                  use_today: false
+                  cap_today: false
+                  display_day: false
+                  display_time: false
+                  hide_date: false
+                  time_before_date: false
+                  display_noon_and_midnight: false
+                  capitalize_noon_and_midnight: false
+                  use_all_day: false
+                  timezone: America/Chicago
+                  month_only: false
                 third_party_settings: {  }
             weight: 12
             additional: {  }
@@ -366,11 +396,21 @@ third_party_settings:
               context_mapping:
                 entity: layout_builder.entity
               formatter:
-                type: datetime_default
+                type: timestamp_ap_style
                 label: above
                 settings:
-                  timezone_override: ''
-                  format_type: medium
+                  always_display_year: true
+                  use_today: false
+                  cap_today: false
+                  display_day: false
+                  display_time: false
+                  hide_date: false
+                  time_before_date: false
+                  display_noon_and_midnight: false
+                  capitalize_noon_and_midnight: false
+                  use_all_day: false
+                  timezone: America/Chicago
+                  month_only: false
                 third_party_settings: {  }
             weight: 13
             additional: {  }
@@ -492,11 +532,21 @@ content:
     weight: 16
     region: content
   field_project_bid_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: above
     settings:
-      timezone_override: ''
-      format_type: medium
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: false
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 19
     region: content
@@ -517,11 +567,21 @@ content:
     weight: 12
     region: content
   field_project_constr_start_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: above
     settings:
-      timezone_override: ''
-      format_type: medium
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: false
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 22
     region: content
@@ -572,11 +632,21 @@ content:
     weight: 10
     region: content
   field_project_pre_bid_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: above
     settings:
-      timezone_override: ''
-      format_type: medium
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: false
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 20
     region: content
@@ -613,11 +683,21 @@ content:
     weight: 13
     region: content
   field_project_sub_complete_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: above
     settings:
-      timezone_override: ''
-      format_type: medium
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: false
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 21
     region: content

@@ -27,10 +27,10 @@ dependencies:
     - node.type.event
   module:
     - address
+    - date_ap_style
     - field_delimiter
     - link
     - options
-    - smart_date
     - smart_trim
     - user
 _core:
@@ -133,16 +133,22 @@ content:
     weight: 6
     region: content
   field_event_when:
-    type: smartdate_default
+    type: daterange_ap_style
     label: visually_hidden
     settings:
-      timezone_override: ''
-      format_type: medium
-      format: default
-      force_chronological: false
-      add_classes: false
-      time_wrapper: true
-      localize: false
+      always_display_year: true
+      use_today: false
+      cap_today: true
+      display_day: true
+      display_time: true
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: true
+      separator: endash
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 0
     region: content

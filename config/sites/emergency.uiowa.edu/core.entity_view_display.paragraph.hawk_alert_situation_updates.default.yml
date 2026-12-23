@@ -7,18 +7,28 @@ dependencies:
     - field.field.paragraph.hawk_alert_situation_updates.field_hawk_alert_situation_descr
     - paragraphs.paragraphs_type.hawk_alert_situation_updates
   module:
-    - datetime
+    - date_ap_style
 id: paragraph.hawk_alert_situation_updates.default
 targetEntityType: paragraph
 bundle: hawk_alert_situation_updates
 mode: default
 content:
   field_hawk_alert_situation_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: hidden
     settings:
-      timezone_override: ''
-      format_type: short
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: true
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 0
     region: content
