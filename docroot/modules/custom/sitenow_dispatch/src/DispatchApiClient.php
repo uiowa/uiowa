@@ -113,7 +113,7 @@ class DispatchApiClient extends ApiClientBase implements DispatchApiClientInterf
       'json' => $data,
     ]);
 
-    $location = $this->lastResponse()->getHeader('Location');
+    $location = $this->lastResponse()?->getHeader('Location');
 
     if (!empty($location)) {
       return $location[0];
