@@ -114,8 +114,7 @@
                 "CVE-2026-13241": "paragraphs_library which is not in-use.",
                 "SA-CORE-2026-012": "Layout builder; mitigated by access.",
                 "SA-CORE-2026-010": "Image style derivatives; limited to file scheme configurations",
-                "PKSA-2q83-1815-s24b": "Temp ignore tcpdf, iio/libmergepdf pins ^6, needs ^7",
-                "PKSA-8t27-w1tz-x58n": "Temp ignore xmlseclibs; fixed only in 5.x, onelogin/php-saml requires ^4.0 (SAML-Toolkits/php-saml#686)"
+                "PKSA-2q83-1815-s24b": "Temp ignore tcpdf, iio/libmergepdf pins ^6, needs ^7"
             }
         },
         "sort-packages": true,
@@ -290,6 +289,7 @@
         "npm-asset/vanilla-icon-picker": "^1.2",
         "oomphinc/composer-installers-extender": "^2.0",
         "richardbporter/drush-users-commands": "^4.0.0",
+        "robrichards/xmlseclibs": "5.0.3 as 4.0.3",
         "uiowa/uiowa_auth": "^2.1"
     },
     "require-dev": {
@@ -421,6 +421,9 @@
             },
             "drupal/theme_permission": {
                 "[3586002] PHP 8.4 implicit nullable deprecation": "patches/3586002.patch"
+            },
+            "onelogin/php-saml": {
+                "[php-saml#687] Support xmlseclibs 5 (src only)": "patches/php-saml-687-xmlseclibs-5.patch"
             }
         },
         "installer-types": [

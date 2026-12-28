@@ -1,0 +1,63 @@
+diff --git a/src/Saml2/Settings.php b/src/Saml2/Settings.php
+index ddb3d45a..3c14bbeb 100644
+--- a/src/Saml2/Settings.php
++++ b/src/Saml2/Settings.php
+@@ -438,12 +438,12 @@ private function _addDefaultValues()
+             $this->_security['encryption_algorithm'] = XMLSecurityKey::AES128_CBC;
+         }
+ 
+-        // RSA-1.5 key transport (legacy SAML interop; denied by default in xmlseclibs 4)
++        // RSA-1.5 key transport (legacy SAML interop; denied by default)
+         if (!isset($this->_security['allowRSA15KeyTransport'])) {
+             $this->_security['allowRSA15KeyTransport'] = false;
+         }
+ 
+-        // CBC data encryption (unauthenticated, padding oracle; accepted by default by xmlseclibs 4)
++        // CBC data encryption (unauthenticated, padding oracle; allowed for legacy IdPs)
+         if (!isset($this->_security['allowCBCEncryption'])) {
+             $this->_security['allowCBCEncryption'] = true;
+         }
+diff --git a/src/Saml2/Utils.php b/src/Saml2/Utils.php
+index b7af3a63..f4d303bb 100644
+--- a/src/Saml2/Utils.php
++++ b/src/Saml2/Utils.php
+@@ -1491,7 +1491,6 @@ public static function isSupportedSigningAlgorithm($algorithm)
+         return in_array(
+             $algorithm,
+             array(
+-                XMLSecurityKey::RSA_1_5,
+                 XMLSecurityKey::RSA_SHA1,
+                 XMLSecurityKey::RSA_SHA256,
+                 XMLSecurityKey::RSA_SHA384,
+@@ -1592,6 +1591,9 @@ public static function validateSign($xml, $cert = null, $fingerprint = null, $fi
+         }
+ 
+         $objXMLSecDSig = new XMLSecurityDSig();
++        // Keep verifying existing SAML messages signed with RSA-SHA1 or a SHA-1 digest.
++        $objXMLSecDSig->allowedSignatureAlgorithms[] = XMLSecurityKey::RSA_SHA1;
++        $objXMLSecDSig->allowedDigestAlgorithms[] = XMLSecurityDSig::SHA1;
+         $objXMLSecDSig->idKeys = array('ID');
+ 
+         if ($xpath) {
+@@ -1777,8 +1779,11 @@ public static function createDecryptionContext($allowRSA15KeyTransport = false,
+     {
+         $enc = new XMLSecEnc();
+         $enc->allowRSA15KeyTransport = $allowRSA15KeyTransport;
+-        if (!$allowCBCEncryption) {
+-            $enc->allowedDataAlgorithms = XMLSecEnc::DEFAULT_DATA_ALGORITHMS;
++        if ($allowRSA15KeyTransport) {
++            $enc->allowedKeyAlgorithms[] = XMLSecurityKey::RSA_1_5;
++        }
++        if ($allowCBCEncryption) {
++            $enc->allowedDataAlgorithms = array_merge(XMLSecEnc::DEFAULT_DATA_ALGORITHMS, XMLSecEnc::LEGACY_DATA_ALGORITHMS);
+         }
+ 
+         return $enc;
+@@ -1966,6 +1971,7 @@ public static function validateBinarySign($messageType, $getData, $idpData, $ret
+                     if (count($multiCerts) == 1) {
+                         throw $ex;
+                     }
++                    continue;
+                 }
+             }
+ 
