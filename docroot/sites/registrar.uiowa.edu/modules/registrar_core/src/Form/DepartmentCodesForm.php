@@ -165,12 +165,14 @@ class DepartmentCodesForm extends FormBase {
     $rows = [];
     $cid = 'registrar_core:course_subjects';
 
-    if ($cache = $this->cache->get($cid)) {
+    if (($cache = $this->cache->get($cid)) && !empty($cache->data)) {
       $course_subjects = $cache->data;
     }
     else {
-      $course_subjects = $this->maui->getCourseSubjects();
-      $this->cache->set($cid, $course_subjects, time() + (86400));
+      $course_subjects = $this->maui->getCourseSubjects() ?: [];
+      if (!empty($course_subjects)) {
+        $this->cache->set($cid, $course_subjects, time() + (86400));
+      }
     }
 
     foreach ($course_subjects as $subject) {

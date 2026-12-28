@@ -130,4 +130,17 @@ class MauiApiTest extends UnitTestCase {
     }
   }
 
+  /**
+   * Test list methods return an empty array when the request fails.
+   */
+  public function testFailedRequestReturnsEmptyArray() {
+    $this->maui->expects($this->any())
+      ->method('get')
+      ->willReturn(FALSE);
+
+    $this->assertSame([], $this->maui->getSessionsBounded());
+    $this->assertSame([], $this->maui->getSessionsRange(1, 1));
+    $this->assertSame([], $this->maui->searchSessionDates(1));
+  }
+
 }
