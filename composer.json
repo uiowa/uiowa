@@ -273,10 +273,11 @@
         "drupal/weight": "^3.2",
         "drupal/workbench_email": "^3.0",
         "drush/drush": "^13.8",
-        "enshrined/svg-sanitize": "1.0.0 as 0.22.1",
+        "enshrined/svg-sanitize": "1.1.1 as 0.22.1",
         "giggsey/libphonenumber-for-php-lite": "^9.0",
         "iio/libmergepdf": "^4.0",
         "kartsims/easysvg": "2.5",
+        "masterminds/html5": "2.13.1 as 2.12.0",
         "noli42/chosen": "3.1.4",
         "npm-asset/accessible-menu": "4.0.0",
         "npm-asset/dompurify": "^3.4",
@@ -288,6 +289,7 @@
         "npm-asset/vanilla-icon-picker": "^1.2",
         "oomphinc/composer-installers-extender": "^2.0",
         "richardbporter/drush-users-commands": "^4.0.0",
+        "robrichards/xmlseclibs": "5.0.3 as 4.0.3",
         "uiowa/uiowa_auth": "^2.1"
     },
     "require-dev": {
@@ -419,6 +421,9 @@
             },
             "drupal/theme_permission": {
                 "[3586002] PHP 8.4 implicit nullable deprecation": "patches/3586002.patch"
+            },
+            "onelogin/php-saml": {
+                "[php-saml#687] Support xmlseclibs 5 (src only)": "patches/php-saml-687-xmlseclibs-5.patch"
             }
         },
         "installer-types": [
