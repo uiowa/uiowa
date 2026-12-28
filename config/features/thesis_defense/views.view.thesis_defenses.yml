@@ -8,8 +8,8 @@ dependencies:
     - node.type.thesis_defense
   module:
     - better_exposed_filters
+    - date_ap_style
     - node
-    - smart_date
     - user
 id: thesis_defenses
 label: 'Thesis Defenses'
@@ -395,23 +395,21 @@ display:
           empty_zero: false
           hide_alter_empty: true
           click_sort_column: value
-          type: smartdate_default
+          type: daterange_ap_style
           settings:
-            timezone_override: ''
-            format: default
-            force_chronological: false
-            add_classes: false
-            time_wrapper: true
-            localize: false
-            parts:
-              start: start
-              end: end
-              duration: '0'
-            duration:
-              separator: ' | '
-              unit: ''
-              decimals: 2
-              suffix: h
+            always_display_year: true
+            use_today: false
+            cap_today: true
+            display_day: true
+            display_time: true
+            hide_date: false
+            time_before_date: false
+            display_noon_and_midnight: false
+            capitalize_noon_and_midnight: false
+            use_all_day: true
+            separator: endash
+            timezone: America/Chicago
+            month_only: false
           group_column: value
           group_columns: {  }
           group_rows: true

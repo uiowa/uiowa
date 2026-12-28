@@ -5,8 +5,8 @@ adding:
       - field.field.media.file.field_file_date_range
       - field.field.media.file.field_file_session
     module:
+      - date_ap_style
       - options
-      - smart_date
   content:
     field_file_archive_type:
       type: entity_reference_label
@@ -17,24 +17,22 @@ adding:
       weight: 1
       region: content
     field_file_date_range:
-      type: smartdate_default
+      type: daterange_ap_style
       label: above
       settings:
-        timezone_override: ''
-        format_type: medium
-        format: default
-        force_chronological: false
-        add_classes: false
-        time_wrapper: true
-        localize: false
-        parts:
-          - start
-          - end
-        duration:
-          separator: ' | '
-          unit: ''
-          decimals: 2
-          suffix: h
+        always_display_year: true
+        use_today: false
+        cap_today: false
+        display_day: false
+        display_time: false
+        hide_date: false
+        time_before_date: false
+        display_noon_and_midnight: false
+        capitalize_noon_and_midnight: false
+        use_all_day: false
+        separator: endash
+        timezone: America/Chicago
+        month_only: false
       third_party_settings: {  }
       weight: 5
       region: content

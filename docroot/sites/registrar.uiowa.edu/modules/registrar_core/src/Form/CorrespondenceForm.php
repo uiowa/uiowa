@@ -123,7 +123,7 @@ class CorrespondenceForm extends FormBase {
         }
       }
       $rows[] = [
-        date('m/d/Y', $row->timestamp),
+        \Drupal::service('date_ap_style.formatter')->formatTimestamp($row->timestamp),
         $row->from_name,
         Link::fromTextAndUrl($row->subject, Url::fromUri($row->url)),
         $row->audience,

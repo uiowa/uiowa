@@ -5,6 +5,7 @@
  * Provides an event feed entity type.
  */
 
+use Drupal\Component\Utility\Html;
 use Drupal\Component\Utility\UrlHelper;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Datetime\DrupalDateTime;
@@ -897,52 +898,27 @@ function sitenow_events_format_instance(array $event_instance) {
     $end_date = $start_date;
   }
 
+  $formatter = \Drupal::service('date_ap_style.formatter');
   $is_all_day = ($event_instance['all_day'] === TRUE);
   $is_same_day = date('Y-m-d', $start_date) === date('Y-m-d', $end_date);
-  $is_same_time = date('g:ia', $start_date) === date('g:ia', $end_date);
-  $is_same_month = $is_same_day || date('Y-m', $start_date) === date('Y-m', $end_date);
-  $is_same_year = $is_same_day || $is_same_month || (date('Y', $start_date) === date('Y', $end_date));
+  $options = [
+    'always_display_year' => TRUE,
+    'display_time' => !$is_all_day,
+    'separator' => 'endash',
+  ];
 
-  if ($is_same_day && $is_all_day) {
-    $start = date('l, F j, Y', $start_date) . ' (all day)';
-  }
-  elseif ($is_same_day && !$is_all_day) {
-    $start = date('l, F j, Y g:ia', $start_date);
-
-    if (!$is_same_time) {
-      $end = date('g:ia', $end_date);
-    }
-  }
-  elseif (!$is_same_day && $is_all_day) {
-    if ($is_same_month) {
-      $start = date('l, F j', $start_date);
-      $end = date('l, F j, Y', $end_date) . ' (all day)';
-    }
-    elseif ($is_same_year) {
-      $start = date('l, F j', $start_date);
-      $end = date('l, F j, Y', $end_date) . ' (all day)';
-    }
-    else {
-      $start = date('l, F j, Y', $start_date);
-      $end = date('l, F j, Y', $end_date) . ' (all day)';
-    }
-  }
-  elseif (!$is_same_day & !$is_all_day) {
-    if ($is_same_month) {
-      $start = date('l, F j g:ia', $start_date);
-      $end = date('l, F j, Y g:ia', $end_date);
-    }
-    elseif ($is_same_year) {
-      $start = date('l, F j, g:ia', $start_date);
-      $end = date('l, F j, Y g:ia', $end_date);
-    }
-    else {
-      $start = date('l, F j, Y g:ia', $start_date);
-      $end = date('l, F j, Y g:ia', $end_date);
-    }
+  // Keep each time next to its own date when a timed event spans days.
+  if (!$is_same_day && !$is_all_day) {
+    return $formatter->formatTimestamp($start_date, $options) . ' – ' . $formatter->formatTimestamp($end_date, $options);
   }
 
-  return isset($end) ? "{$start} to {$end}" : $start;
+  // The range separator is an HTML entity and callers expect plain text.
+  $date = Html::decodeEntities($formatter->formatRange([
+    'start' => $start_date,
+    'end' => $end_date,
+  ], $options));
+
+  return $is_all_day ? "{$date}, All Day" : $date;
 }
 
 /**

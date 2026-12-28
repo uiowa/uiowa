@@ -12,6 +12,7 @@ dependencies:
     - field.field.node.support_article.rabbit_hole__settings
     - node.type.support_article
   module:
+    - date_ap_style
     - entity_reference_revisions
     - layout_builder
     - metatag
@@ -236,22 +237,21 @@ third_party_settings:
                 entity: layout_builder.entity
                 view_mode: view_mode
               formatter:
-                type: timestamp
+                type: timestamp_ap_style
                 label: inline
                 settings:
-                  date_format: medium
-                  custom_date_format: ''
-                  timezone: ''
-                  tooltip:
-                    date_format: long
-                    custom_date_format: ''
-                  time_diff:
-                    enabled: false
-                    future_format: '@interval hence'
-                    past_format: '@interval ago'
-                    granularity: 2
-                    refresh: 60
-                    description: ''
+                  always_display_year: true
+                  use_today: false
+                  cap_today: false
+                  display_day: false
+                  display_time: false
+                  hide_date: false
+                  time_before_date: false
+                  display_noon_and_midnight: false
+                  capitalize_noon_and_midnight: false
+                  use_all_day: false
+                  timezone: America/Chicago
+                  month_only: false
                 third_party_settings: {  }
             weight: 0
             additional:

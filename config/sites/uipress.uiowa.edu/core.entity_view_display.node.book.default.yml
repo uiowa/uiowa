@@ -39,7 +39,7 @@ dependencies:
     - views.view.book_publication_details
     - views.view.book_tabs
   module:
-    - datetime
+    - date_ap_style
     - entity_reference_revisions
     - layout_builder
     - layout_builder_restrictions
@@ -796,11 +796,21 @@ content:
     weight: 5
     region: content
   field_book_publication_date:
-    type: datetime_default
+    type: timestamp_ap_style
     label: above
     settings:
-      timezone_override: ''
-      format_type: medium
+      always_display_year: true
+      use_today: false
+      cap_today: false
+      display_day: false
+      display_time: false
+      hide_date: false
+      time_before_date: false
+      display_noon_and_midnight: false
+      capitalize_noon_and_midnight: false
+      use_all_day: false
+      timezone: America/Chicago
+      month_only: false
     third_party_settings: {  }
     weight: 16
     region: content
