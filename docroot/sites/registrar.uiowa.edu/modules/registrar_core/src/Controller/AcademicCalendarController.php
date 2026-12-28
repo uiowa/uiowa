@@ -102,8 +102,11 @@ class AcademicCalendarController extends ControllerBase {
     }
     else {
       $data = $this->fetchAndProcessCalendarData($start, $end, $category, $steps, $includePastSessions, $isFiveYearCalendar);
-      // Cache for 24 hours.
-      $this->cacheBackend->set($cid, $data, time() + 86400);
+      // Cache for 24 hours. An empty result may be a failed request, so
+      // leave it uncached.
+      if (!empty($data)) {
+        $this->cacheBackend->set($cid, $data, time() + 86400);
+      }
     }
 
     return new JsonResponse($data);
@@ -210,6 +213,9 @@ class AcademicCalendarController extends ControllerBase {
    */
   private function fetchAndProcessCalendarData($start, $end, $categories, $steps = 0, $includePastSessions = FALSE, $isFiveYearCalendar = FALSE) {
     $current = $this->maui->getCurrentSession();
+    if (empty($current)) {
+      return [];
+    }
 
     // For five-year calendar.
     if ($isFiveYearCalendar) {

@@ -28,6 +28,20 @@ class MauiApi extends ApiClientBase {
   }
 
   /**
+   * {@inheritdoc}
+   */
+  public function request(string $method, string $endpoint, array $options = [], $application = 'json') {
+    // Pages make several MAUI calls in a row, so don't let an unreachable
+    // server hold each one for the HTTP client's 30 second default.
+    $options += [
+      'connect_timeout' => 3,
+      'timeout' => 10,
+    ];
+
+    return parent::request($method, $endpoint, $options, $application);
+  }
+
+  /**
    * Get the current session and return the session object.
    *
    * @return array
@@ -55,6 +69,11 @@ class MauiApi extends ApiClientBase {
         'future' => $future,
       ],
     ]);
+
+    // The request failed, e.g. MAUI is unreachable.
+    if (!is_array($data)) {
+      return [];
+    }
 
     // Sort by start date.
     usort($data, function ($a, $b): int {
@@ -89,6 +108,11 @@ class MauiApi extends ApiClientBase {
         'term' => $term !== NULL ? strtoupper($term) : NULL,
       ],
     ]);
+
+    // The request failed, e.g. MAUI is unreachable.
+    if (!is_array($data)) {
+      return [];
+    }
 
     // Sort by start date.
     usort($data, function ($a, $b) {
@@ -138,6 +162,11 @@ class MauiApi extends ApiClientBase {
         'dateCategory' => $date_category,
       ],
     ]);
+
+    // The request failed, e.g. MAUI is unreachable.
+    if (!is_array($data)) {
+      return [];
+    }
 
     // Filter out dates with no categories.
     $data = array_filter($data, function ($v) {
@@ -375,6 +404,8 @@ class MauiApi extends ApiClientBase {
       // Overwrite only on success so a bad response can't wipe out good data.
       $request_options = $options;
       unset($request_options['cache_length']);
+      // Cron can wait longer than a page view for the full schedule.
+      $request_options['timeout'] = 30;
       $fresh = $this->request('GET', $endpoint, $request_options, 'xml');
       if ($fresh !== FALSE && isset($fresh['NewDataSet']['Table'])) {
         $this->cache->set($cid, $fresh, time() + $options['cache_length']);
