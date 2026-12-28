@@ -69,6 +69,11 @@ trait SessionOptionsTrait {
       $options[$session->$key] = $session->shortDescription;
     }
 
+    // Don't cache a failed lookup, so it is retried on the next request.
+    if (empty($options)) {
+      return $options;
+    }
+
     // Cache the result using the page cache maximum age setting.
     $expiration_time = $max_age > 0 ? $request_time + $max_age : Cache::PERMANENT;
     $cache->set($cid, $options, $expiration_time, ['maui_api']);
