@@ -14,6 +14,7 @@ use SiteNow\Plan\CommonChecks;
 use SiteNow\Plan\Plan;
 use SiteNow\Plan\PlanTrait;
 use SiteNow\Traits\SiteNowCommandsTrait;
+use SiteNow\Traits\SyncsCloudflareLists;
 use SiteNow\Utility\Multisite;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -39,6 +40,7 @@ use Symfony\Component\Yaml\Yaml;
 class MultisiteCreateCommand extends Command {
 
   use SiteNowCommandsTrait;
+  use SyncsCloudflareLists;
   use PlanTrait;
   use CommonChecks;
 
@@ -71,6 +73,7 @@ class MultisiteCreateCommand extends Command {
     $this
       ->addArgument('host', InputArgument::REQUIRED, 'The multisite URI host (e.g. newsite.uiowa.edu).')
       ->addOption('no-commit', NULL, InputOption::VALUE_NONE, 'Do not create a git commit.')
+      ->addOption('no-cloudflare', NULL, InputOption::VALUE_NONE, 'Do not update the Cloudflare hostname lists.')
       ->addOption('no-db', NULL, InputOption::VALUE_NONE, 'Do not create a cloud database.')
       ->addOption('requester', NULL, InputOption::VALUE_REQUIRED, 'The HawkID of the original requester.')
       ->addOption('split', NULL, InputOption::VALUE_REQUIRED, 'Config split(s) to activate. Comma-separate multiple values.')
@@ -89,6 +92,7 @@ class MultisiteCreateCommand extends Command {
     $host = $input->getArgument('host');
     $options = [
       'no-commit' => $input->getOption('no-commit'),
+      'no-cloudflare' => $input->getOption('no-cloudflare'),
       'no-db' => $input->getOption('no-db'),
       'requester' => $input->getOption('requester'),
       'split' => $input->getOption('split'),
@@ -120,7 +124,7 @@ class MultisiteCreateCommand extends Command {
     $root = $this->repoRoot;
     $title = "multisite:create {$host}";
 
-    $flag_keys = ['no-commit', 'no-db', 'requester', 'split', 'site-name', 'dry-run', 'yes', 'app'];
+    $flag_keys = ['no-commit', 'no-cloudflare', 'no-db', 'requester', 'split', 'site-name', 'dry-run', 'yes', 'app'];
     $flags = array_filter(
       array_intersect_key($options, array_flip($flag_keys)),
       fn($v) => $v !== NULL && $v !== FALSE && $v !== ''
@@ -607,6 +611,15 @@ EOD;
           if (!$commit->isSuccessful()) {
             throw new \RuntimeException('git commit failed: ' . $commit->getErrorOutput());
           }
+        }
+      );
+    }
+
+    if (empty($options['no-cloudflare'])) {
+      $plan->addStep(
+        'Update the <info>sitenow_hosts</info> Cloudflare list (skip with <info>--no-cloudflare</info>)',
+        function (SymfonyStyle $io) {
+          $this->syncCloudflareLists($io);
         }
       );
     }
