@@ -523,7 +523,7 @@ function layout_builder_custom_form_alter(&$form, FormStateInterface $form_state
             }
             // Hide the make the ability to force expand all items.
             $form['settings']['menu_levels']['expand_all_items']['#access'] = FALSE;
-            // Hide the active trail class option. menu_block does not save it.
+            // Hide the active trail class option.
             $form['settings']['menu_levels']['add_active_trail_class']['#access'] = FALSE;
 
             // Hide the HTML and style options.
