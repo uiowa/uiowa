@@ -7,6 +7,7 @@
 
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
+use Drupal\node\NodeInterface;
 use Drupal\user\Entity\User;
 use Drupal\views\Views;
 
@@ -94,6 +95,49 @@ function sitessignage_core_og_user_validate(array &$form, FormStateInterface $fo
       foreach ($form_errors as $name => $error_message) {
         $form_state->setErrorByName($name, $error_message);
       }
+    }
+  }
+}
+
+/**
+ * Implements hook_node_presave().
+ *
+ * Keeps signage group references that the editor cannot see. OG hides groups
+ * the editor cannot post to, but fails to restore them after a form rebuild
+ * or on slides edited inline in a sign, so the groups are silently removed.
+ *
+ * @todo Remove once https://git.drupalcode.org/project/og/-/work_items/3594182
+ *   is resolved and drupal/og is updated.
+ */
+function sitessignage_core_node_presave(NodeInterface $node): void {
+  if ($node->isNew() || !in_array($node->bundle(), ['slide', 'sign'], TRUE)) {
+    return;
+  }
+
+  // Skip anonymous saves (drush, cron) so scripted changes are not undone.
+  $account = \Drupal::currentUser();
+  if (!$account->isAuthenticated() || $account->hasPermission('administer organic groups')) {
+    return;
+  }
+
+  $original = $node->getOriginal();
+  if (!$original instanceof NodeInterface) {
+    return;
+  }
+
+  /** @var \Drupal\og\OgAccessInterface $og_access */
+  $og_access = \Drupal::service('og.access');
+  $field = $node->get('og_audience');
+  $current = array_map('intval', array_column($field->getValue(), 'target_id'));
+
+  /** @var \Drupal\Core\Field\EntityReferenceFieldItemListInterface $original_groups */
+  $original_groups = $original->get('og_audience');
+  foreach ($original_groups->referencedEntities() as $group) {
+    if (in_array((int) $group->id(), $current, TRUE)) {
+      continue;
+    }
+    if (!$og_access->userAccessGroupContentEntityOperation('create', $group, $node, $account)->isAllowed()) {
+      $field->appendItem(['target_id' => $group->id()]);
     }
   }
 }
