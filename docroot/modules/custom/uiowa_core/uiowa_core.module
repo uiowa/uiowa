@@ -1665,12 +1665,15 @@ function uiowa_core_preprocess_block(&$variables) {
         // and determine if it's unpublished.
         if (preg_match('/node\/(\d+)/', $internal_path, $matches)) {
           $node = Node::load($matches[1]);
-          if ($node instanceof Node && !$node->isPublished()) {
-            // Exit without adding the login link.
-            break;
+          // The path may point to a node that does not exist.
+          if ($node instanceof Node) {
+            if (!$node->isPublished()) {
+              // Exit without adding the login link.
+              break;
+            }
+            // Add cache tag for this node.
+            $variables['#cache']['tags'][] = 'node:' . $node->id();
           }
-          // Add cache tag for this node.
-          $variables['#cache']['tags'][] = 'node:' . $node->id();
         }
 
         // Add the login link if we didn't break out.
