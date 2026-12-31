@@ -1,33 +1,32 @@
 @use '../uids/scss/abstracts/_variables.scss';
 @use '../uids/scss/abstracts/_utilities.scss';
+// Need these outside .ck-content.
+@import '../uids/scss/abstracts/tokens-generated';
 
 // Define the editor styles scope
 .ck.ck-content,
 .ck-content {
   font-family: Roboto, sans-serif;
 
-  // Re-declare the core custom properties in the editor scope.
-  // `uids-core.scss` defines these on `:root`, but that file is imported inside
-  // `.ck-content` here, so those root-level declarations do not become usable
-  // editor variables. Keeping them on `.ck-content` ensures the WYSIWYG can use
-  // the same tokens as the frontend, even when admin/Claro does not provide them.
+  // Legacy aliases for content/inline styles saved before UIDS 5, mapped to
+  // canonical UIDS 5 tokens so editor content matches the frontend.
   // Colors
-  --uiowa-gold: #FFCD00;
-  --uiowa-black: #000000;
-  --brand-primary: var(--uiowa-gold);
-  --brand-secondary: var(--uiowa-black);
-  --uids-gray-cool: #63666A;
-  --link-color: #00558C;
-  --uids-light: #F3F3F3;
-  --uids-gray-mid: #9a9a9a;
-  --uids-gray: #737373;
-  --uids-gray-light: #CACACA;
-  --transparent-border: rgb(0 0 0 / .125);
+  --uiowa-gold: var(--uiowa-color-brand-gold);
+  --uiowa-black: var(--uiowa-color-brand-black);
+  --brand-primary: var(--uiowa-color-brand-gold);
+  --brand-secondary: var(--uiowa-color-brand-black);
+  --uids-gray-cool: var(--uiowa-color-neutral-500);
+  --link-color: var(--uiowa-color-link-default);
+  --uids-light: var(--uiowa-color-neutral-100);
+  --uids-gray-mid: var(--uiowa-color-neutral-300);
+  --uids-gray: var(--uiowa-color-neutral-400);
+  --uids-gray-light: var(--uiowa-color-neutral-200);
+  --transparent-border: var(--uiowa-color-border-default);
 
   // Margin/Padding
-  --space-lg-width-gutter: 3rem;
-  --space-md-width-gutter: 2rem;
-  --space-sm-width-gutter: 1.25rem;
+  --space-lg-width-gutter: var(--uiowa-space-300);
+  --space-md-width-gutter: var(--uiowa-space-200);
+  --space-sm-width-gutter: var(--uiowa-space-125);
 
   @import '../uids/scss/uids-core.scss';
   @import 'components/tables.scss';
