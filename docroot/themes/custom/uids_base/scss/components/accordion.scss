@@ -3,14 +3,14 @@
 @use '../../uids/scss/components/accordion.scss';
 
 .collection--accordion .accordion__content {
-  background-color: variables.$white;
+  background-color: var(--uiowa-color-neutral-0);
   &:not([hidden]) {
     display: flow-root;
   }
 
   blockquote {
-    border-color: variables.$primary;
-    color: variables.$secondary;
+    border-color: var(--uiowa-color-brand-gold);
+    color: var(--uiowa-color-brand-black);
     a {
       color: variables.$link-color;
     }
@@ -22,7 +22,7 @@ details.accordion__item summary {
 }
 
 .accordion .accordion__heading {
-  color: variables.$secondary;
+  color: var(--uiowa-color-brand-black);
 }
 
 // @todo remove when https://github.com/uiowa/uids/issues/714 is complete.
