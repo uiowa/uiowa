@@ -242,7 +242,7 @@ function uids_base_preprocess_html(&$variables) {
 
   if (uids_base_theme_get_setting('style.style_selector') === 'gray') {
     $variables['attributes']['class'][] = 'off-brand';
-    $css = ':root {--brand-primary: #d7d7d7!important;}';
+    $css = ':root {--brand-primary: #d7d7d7!important;--uiowa-color-brand-gold: #d7d7d7!important;}';
     $variables['#attached']['html_head'][] = [
       [
         '#type' => 'html_tag',

@@ -3,7 +3,7 @@ function change_select_color_by_index(element, index) {
     element.style.color = '#64676b'
   }
   else {
-    element.style.color = 'var(--brand-secondary)';
+    element.style.color = 'var(--uiowa-color-brand-black)';
   }
 }
 
